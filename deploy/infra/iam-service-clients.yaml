@@ -1,0 +1,35 @@
+# 把服务凭据（gen-app-secrets.sh 生成的哈希）写入账号权限服务的 iam_service_client 表。
+# 在账号权限服务首次启动（Flyway 建表）之后执行；重复执行安全（按 id 覆盖）。
+#   kubectl -n basira-app delete job iam-service-clients --ignore-not-found && kubectl apply -f deploy/infra/iam-service-clients.yaml
+apiVersion: batch/v1
+kind: Job
+metadata: { name: iam-service-clients, namespace: basira-app }
+spec:
+  backoffLimit: 30
+  template:
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      containers:
+        - name: psql
+          image: docker.io/basira/postgres:16-ext
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: PGHOST, value: basira-pg-rw.basira-infra }
+            - { name: PGDATABASE, value: basira_iam }
+            - { name: PGUSER, value: basira_iam }
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: basira-iam, key: IAM_DB_PASSWORD } }
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              until psql -Atc "select 1 from information_schema.tables where table_name = 'iam_service_client'" | grep -q 1; do
+                echo "waiting for iam_service_client"; sleep 10
+              done
+              psql -v ON_ERROR_STOP=1 -q -f /sql/service_clients.sql
+              psql -Atc "select id || ' ' || array_to_string(permissions, ',') from iam_service_client order by id"
+          volumeMounts: [{ name: sql, mountPath: /sql, readOnly: true }]
+      volumes:
+        - name: sql
+          secret: { secretName: basira-iam-service-clients }

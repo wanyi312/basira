@@ -1,0 +1,15 @@
+# 数据/知识服务的权限点（《数据知识服务详细设计》5.1）。
+# 写入类权限点只授予服务身份（iam_service_client.permissions），不预置给任何人员角色。
+permissions:
+  - {code: "data.content:read",   name: 查看情报数据（素材、处理结果、图谱、研判结论）, scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER, PUBLIC_CURATOR]}
+  - {code: "data.raw:write",      name: 写原始层（服务）,        scope: PLATFORM, org_grantable: false, sensitive: true, preset: []}
+  - {code: "data.public:write",   name: 写公共数据（服务）,      scope: PLATFORM, org_grantable: false, sensitive: true, preset: []}
+  - {code: "data.machine:write",  name: 写机器层（服务）,        scope: PLATFORM, org_grantable: false, sensitive: true, preset: []}
+  - {code: "data.graph:write",    name: 写候选图谱和研判结论（服务）, scope: PLATFORM, org_grantable: false, sensitive: true, preset: []}
+  - {code: "data.projection:manage", name: 查看和重建检索、图遍历投影, scope: PLATFORM, org_grantable: false, sensitive: true, preset: [SYS_ADMIN]}
+  - {code: "data.transcript:write", name: 人工修订音频转写（服务）, scope: PLATFORM, org_grantable: false, sensitive: true, preset: []}
+  - {code: "data.asset:archive",  name: 归档、恢复素材（服务）,  scope: PLATFORM, org_grantable: false, sensitive: true, preset: []}
+  - {code: "data.asset:correct",  name: 纠正素材密级、语种（服务）,  scope: PLATFORM, org_grantable: false, sensitive: true, preset: []}
+  - {code: "data.graph:promote",  name: 提升为可信（服务）,      scope: PLATFORM, org_grantable: false, sensitive: true, preset: []}
+  - {code: "data.dead-letter:manage", name: 查看、重放、丢弃数据知识服务的死信, scope: PLATFORM, org_grantable: false, sensitive: true, preset: [SYS_ADMIN]}
+  - {code: "data.kb:manage",      name: 维护知识库（上传、停用资料）, scope: ORG, org_grantable: true, sensitive: false, preset: [ORG_ADMIN, PUBLIC_CURATOR]}

@@ -1,0 +1,84 @@
+# 备份（评审 Z12，阶段 0 第 0-2 项）。前置：backup-setup.sh（备份账号、桶 basira-backup）和 postgres.yaml 的 backup 配置。
+#
+# 1. 数据库：每晚 02:00（北京时间，即 18:00 UTC）对两个集群做基础备份；WAL 持续归档。保留 14 天（Cluster 的 retentionPolicy）。
+#    可恢复到 14 天内的任意时刻（RPO ≤ 5 分钟，archive_timeout = 5min）。恢复演练见 pg-restore-drill.sh。
+# 2. 对象存储：每晚 03:00（北京时间）把各桶镜像到宿主机目录 /data/basira-backup/s3（不经过对象存储本身，
+#    防止误删、对象存储损坏）；被删除或覆盖的文件移到 /data/basira-backup/s3-changed/<日期>，保留 14 天。
+#    数据库备份所在的桶 basira-backup 也一并镜像。
+# 3. 不备份：Elasticsearch、Neo4j（由数据服务从 PostgreSQL 重建投影）、Kafka（事件经 outbox 落在各库）、Redis（缓存）。
+#
+# 单机验证环境的局限：备份和数据在同一台机器（同一个 RAID5 阵列）上，只能防误删、防软件损坏，不能防整机损毁。
+# 正式环境把 basira-backup 指向另一台机器或另一处对象存储，镜像目录挂载异地存储。
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata: { name: basira-pg-nightly, namespace: basira-infra }
+spec:
+  schedule: "0 0 18 * * *"
+  immediate: true
+  backupOwnerReference: self
+  cluster: { name: basira-pg }
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata: { name: basira-pg-audit-nightly, namespace: basira-infra }
+spec:
+  schedule: "0 0 18 * * *"
+  immediate: true
+  backupOwnerReference: self
+  cluster: { name: basira-pg-audit }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: basira-s3-mirror, namespace: basira-infra }
+spec:
+  schedule: "0 19 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 604800
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: mirror
+              image: docker.io/rclone/rclone:1.68
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -u
+                  day=$(date -u +%Y%m%d)
+                  failed=""
+                  # 桶名在这里列出（新增桶时同步修改）。
+                  # 某个桶读不了或同步出错时继续其他桶，最后整个任务失败，不写 .last-success（不能静默跳过）
+                  for b in basira-raw basira-audit-export basira-audit-anchor basira-audit-archive basira-backup; do
+                    if rclone sync "s3:$b" "/backup/s3/$b" --backup-dir "/backup/s3-changed/$day/$b" \
+                         --transfers 4 --checkers 8 --retries 3 --stats-one-line --stats 60s --stats-log-level NOTICE; then
+                      echo "ok $b"
+                    else
+                      echo "FAILED $b"; failed="$failed $b"
+                    fi
+                  done
+                  find /backup/s3-changed -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
+                  if [ -n "$failed" ]; then echo "mirror failed:$failed"; exit 1; fi
+                  date -u +%FT%TZ > /backup/s3/.last-success
+                  echo mirror ok
+              env:
+                - { name: RCLONE_CONFIG_S3_TYPE, value: s3 }
+                - { name: RCLONE_CONFIG_S3_PROVIDER, value: SeaweedFS }
+                - { name: RCLONE_CONFIG_S3_ENDPOINT, value: "http://basira-s3.basira-infra:8333" }
+                # 用对象存储管理账号读取：SeaweedFS 3.97 不支持“只读不写”的按桶授权（见 backup-setup.sh）。
+                # 任务只执行 rclone sync 到本地目录，不写对象存储
+                - { name: RCLONE_CONFIG_S3_ACCESS_KEY_ID, valueFrom: { secretKeyRef: { name: s3-auth, key: ADMIN_ACCESS_KEY } } }
+                - { name: RCLONE_CONFIG_S3_SECRET_ACCESS_KEY, valueFrom: { secretKeyRef: { name: s3-auth, key: ADMIN_SECRET_KEY } } }
+              resources:
+                requests: { cpu: 100m, memory: 128Mi }
+                limits: { cpu: "1", memory: 512Mi }
+              volumeMounts:
+                - { name: backup, mountPath: /backup }
+          volumes:
+            - name: backup
+              hostPath: { path: /data/basira-backup, type: DirectoryOrCreate }

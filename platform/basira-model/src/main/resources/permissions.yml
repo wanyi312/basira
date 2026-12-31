@@ -1,0 +1,17 @@
+# 模型引擎服务的权限点（《模型引擎服务详细设计》第 9 章；实现差异见第 14 章）。
+permissions:
+  - {code: "me.job:submit",            name: 提交和查看模型处理作业,       scope: ORG,      org_grantable: true,  sensitive: false, preset: [REVIEWER, PUBLIC_CURATOR]}
+  - {code: "me.job:reprocess",         name: 批量重新处理素材,             scope: ORG,      org_grantable: true,  sensitive: false, preset: [REVIEWER, PUBLIC_CURATOR]}
+  - {code: "me.model:invoke",          name: 调用同步模型能力（翻译、向量、摘要）, scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER, PUBLIC_CURATOR]}
+  - {code: "me.copilot:use",           name: 使用问答和报告起草,           scope: ORG,      org_grantable: true,  sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "me.brief:use",             name: 使用融合研判的 AI 研判摘要,   scope: ORG,      org_grantable: true,  sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "me.copilot:audit",         name: 查看本组织所有人的问答记录,   scope: ORG,      org_grantable: true,  sensitive: true,  preset: [ORG_ADMIN]}
+  - {code: "me.config:manage",         name: 管理模型提供方、提示词、流水线, scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SYS_ADMIN]}
+  - {code: "me.quota:manage",          name: 管理组织模型配额,             scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SYS_ADMIN]}
+  - {code: "me.external:allow",        name: 允许外部模型处理公开数据,     scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SYS_ADMIN]}
+  - {code: "me.org-external:request",  name: 申请或关闭本组织的外部模型处理, scope: ORG,    org_grantable: false, sensitive: true,  preset: [ORG_ADMIN]}
+  - {code: "me.org-external:approve",  name: 批准组织的外部模型处理申请,   scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_ADMIN]}
+  - {code: "me.voiceprint:read",      name: 查看本组织声纹库,             scope: ORG,      org_grantable: true,  sensitive: true,  preset: [REVIEWER, MEMBER]}
+  - {code: "me.voiceprint:enroll",    name: 登记和解除声纹,               scope: ORG,      org_grantable: true,  sensitive: true,  preset: [REVIEWER]}
+  - {code: "me.dead-letter:manage", name: 查看、重放、丢弃模型引擎服务的死信, scope: PLATFORM, org_grantable: false, sensitive: true, preset: [SYS_ADMIN]}
+  - {code: "me.worker:execute",        name: 工作节点领取和回传作业步骤（服务）, scope: PLATFORM, org_grantable: false, sensitive: true, preset: []}

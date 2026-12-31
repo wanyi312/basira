@@ -1,0 +1,135 @@
+{{- if .Values.situation.enabled }}
+{{- $s := .Values.situation }}
+{{- $ctx := dict "root" $ "unit" $s "name" "basira-situation-feed" }}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace "basira-situation-feed" }}
+---
+# 态势聚合服务的管理密钥：只有信源服务用它设置聚合服务开启的图层。首次安装时生成，之后保持不变
+apiVersion: v1
+kind: Secret
+metadata:
+  name: basira-situation-feed
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  ADMIN_KEY: {{ if $existing }}{{ index $existing.data "ADMIN_KEY" }}{{ else }}{{ randAlphaNum 48 | b64enc }}{{ end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: basira-situation-feed
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: basira-situation-feed, app.kubernetes.io/instance: {{ .Release.Name }} }
+  template:
+    metadata:
+      labels: {{- include "basira.labels" $ctx | nindent 8 }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "basira.nodeSelector" $ctx | nindent 6 }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: feed
+          image: {{ $s.image }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 8000 }
+          env:
+            # 只用它的公开数据聚合：不加入它的去中心化网络，不用 Tor、MQTT，不信任容器网桥上的“本机操作员”
+            - { name: MESH_INFONET_FLEET_JOIN, value: "false" }
+            - { name: MESH_INFONET_FLEET_JOIN_DISABLED, value: "true" }
+            - { name: MESH_INFONET_ALLOW_CLEARNET_SYNC, value: "false" }
+            - { name: MESH_BOOTSTRAP_SEED_PEERS, value: "" }
+            - { name: MESH_ARTI_ENABLED, value: "false" }
+            - { name: MESH_RNS_ENABLED, value: "false" }
+            - { name: MESH_MQTT_ENABLED, value: "false" }
+            - { name: MESH_PEER_REGISTRY_ENABLED, value: "false" }
+            - { name: SHADOWBROKER_TRUST_DOCKER_BRIDGE_LOCAL_OPERATOR, value: "0" }
+            - name: ADMIN_KEY
+              valueFrom: { secretKeyRef: { name: basira-situation-feed, key: ADMIN_KEY } }
+            {{- with $s.proxy }}
+            - { name: HTTPS_PROXY, value: {{ . | quote }} }
+            - { name: HTTP_PROXY, value: {{ . | quote }} }
+            - { name: NO_PROXY, value: "localhost,127.0.0.1" }
+            {{- end }}
+            {{- range $k, $v := $s.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+            {{- range $k, $ref := $s.secretEnv }}
+            # 取自密钥的值（例如 OpenSky 账号），不写进 values
+            - name: {{ $k }}
+              valueFrom: { secretKeyRef: { name: {{ $ref.name }}, key: {{ $ref.key }}, optional: {{ $ref.optional | default false }} } }
+            {{- end }}
+          resources: {{- toYaml $s.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            # 它启动时在 /app 下写缓存，不能只读；不提升权限、去掉全部能力
+            readOnlyRootFilesystem: false
+            capabilities: { drop: [ALL] }
+          startupProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          volumeMounts:
+            - { name: data, mountPath: /app/data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: data
+          emptyDir: { sizeLimit: 4Gi }
+        - name: tmp
+          emptyDir: { sizeLimit: 2Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: basira-situation-feed
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: basira-situation-feed, app.kubernetes.io/instance: {{ .Release.Name }} }
+  ports:
+    - { name: http, port: 8000, targetPort: http }
+{{- if $s.networkPolicy }}
+---
+# 只允许信源服务（API 实例）访问
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: basira-situation-feed
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: basira-situation-feed, app.kubernetes.io/instance: {{ .Release.Name }} }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: basira-source-api, app.kubernetes.io/instance: {{ .Release.Name }} }
+        # 采集服务从聚合服务取 OpenSky 航班，作为本系统航迹来源（ADS-B 信源的 opensky 端点）
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: basira-source-collector, app.kubernetes.io/instance: {{ .Release.Name }} }
+      ports:
+        - { port: 8000 }
+{{- end }}
+{{- end }}

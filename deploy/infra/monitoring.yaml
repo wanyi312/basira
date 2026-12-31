@@ -1,0 +1,238 @@
+# 最小监控（评审 Z58，阶段 0 第 0-3 项）：Prometheus + Alertmanager，单副本，部署在 basira-infra。
+#   - 抓取：basira-app 中的 Java 服务（/actuator/prometheus，网关用管理端口 8090）；数据库集群的 CloudNativePG 指标（9187）。
+#   - 告警：服务不可用、事件积压未发出、事件无法发送、死信、WAL 归档失败、超过 30 小时没有成功的数据库备份、5xx 比例、内存。
+#   - 送达：Alertmanager → 通知交付服务 /internal/ops-alerts（共享令牌，Secret ops-alert-token）→ 系统管理员在管理台的消息。
+#     同一告警持续时每 12 小时提醒一次；恢复时发一条“已恢复”。
+#   - 前置：Secret ops-alert-token（basira-infra 和 basira-app 各一份，键 token），见 monitoring-setup.sh。
+# 局限：没有 kube-state-metrics，对象存储镜像任务（CronJob basira-s3-mirror）的失败不在告警范围内，用 kubectl 查看。
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: basira-prometheus, namespace: basira-infra }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: basira-prometheus }
+rules:
+  - apiGroups: [""]
+    resources: [pods, services, endpoints]
+    verbs: [get, list, watch]
+---
+# 只在两个命名空间内授权（RoleBinding 引用 ClusterRole），不能读取其他命名空间
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: basira-prometheus, namespace: basira-app }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: basira-prometheus }
+subjects: [{ kind: ServiceAccount, name: basira-prometheus, namespace: basira-infra }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: basira-prometheus, namespace: basira-infra }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: basira-prometheus }
+subjects: [{ kind: ServiceAccount, name: basira-prometheus, namespace: basira-infra }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: basira-prometheus, namespace: basira-infra }
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 30s
+      evaluation_interval: 30s
+    alerting:
+      alertmanagers:
+        - static_configs: [{ targets: ["basira-alertmanager:9093"] }]
+    rule_files: [/etc/prometheus/rules.yml]
+    scrape_configs:
+      - job_name: basira-app
+        metrics_path: /actuator/prometheus
+        kubernetes_sd_configs: [{ role: pod, namespaces: { names: [basira-app] } }]
+        relabel_configs:
+          # 只抓 Java 服务（前端、音频适配、嵌入、态势数据源不是 Spring Boot）
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+            regex: basira-(gateway|iam|biz-api|biz-worker|biz-worker-track|data-api|data-projector|model-engine|ntf|source-api|source-collector|audit)
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_phase]
+            regex: Running
+            action: keep
+          # 网关的指标在管理端口 mgmt，其余服务在 http
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_name]
+            regex: basira-gateway;mgmt|basira-(iam|biz-api|biz-worker|biz-worker-track|data-api|data-projector|model-engine|ntf|source-api|source-collector|audit);http
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+            regex: basira-(.*)
+            target_label: service
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+      - job_name: cnpg
+        kubernetes_sd_configs: [{ role: pod, namespaces: { names: [basira-infra] } }]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_cnpg_io_cluster, __meta_kubernetes_pod_container_port_name]
+            regex: .+;metrics
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_label_cnpg_io_cluster]
+            target_label: cluster
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+      - job_name: prometheus
+        static_configs: [{ targets: ["localhost:9090"] }]
+  rules.yml: |
+    groups:
+      - name: basira
+        rules:
+          - alert: ServiceDown
+            expr: up{job="basira-app"} == 0
+            for: 5m
+            labels: { severity: critical }
+            annotations: { summary: "服务 {{ $labels.service }}（{{ $labels.pod }}）5 分钟内无法访问" }
+          - alert: ServiceMissing
+            expr: absent(up{job="basira-app", service="gateway"}) or absent(up{job="basira-app", service="iam"})
+            for: 10m
+            labels: { severity: critical }
+            annotations: { summary: "网关或账号服务没有运行中的实例" }
+          - alert: OutboxBacklog
+            expr: basira_outbox_oldest_pending_seconds > 900
+            for: 5m
+            labels: { severity: warning }
+            annotations: { summary: "服务 {{ $labels.service }} 有事件超过 15 分钟未发出（消息队列可能不可用；事件不会丢失，恢复后自动补发）" }
+          - alert: OutboxFailed
+            expr: basira_outbox_failed > 0
+            labels: { severity: warning }
+            annotations: { summary: "服务 {{ $labels.service }} 有 {{ $value }} 条事件无法发送，需要在管理台“死信”页处理" }
+          - alert: DeadLetters
+            expr: basira_dead_letters_new > 0
+            for: 10m
+            labels: { severity: warning }
+            annotations: { summary: "服务 {{ $labels.service }} 有 {{ $value }} 条待处理的死信" }
+          - alert: HighServerErrorRate
+            expr: |
+              sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+                / sum by (service) (rate(http_server_requests_seconds_count[5m])) > 0.05
+              and sum by (service) (rate(http_server_requests_seconds_count[5m])) > 0.1
+            for: 10m
+            labels: { severity: warning }
+            annotations: { summary: "服务 {{ $labels.service }} 超过 5% 的请求返回服务器错误" }
+          - alert: JvmHeapHigh
+            expr: sum by (service, pod) (jvm_memory_used_bytes{area="heap"}) / sum by (service, pod) (jvm_memory_max_bytes{area="heap"} > 0) > 0.9
+            for: 15m
+            labels: { severity: warning }
+            annotations: { summary: "服务 {{ $labels.service }}（{{ $labels.pod }}）堆内存使用超过 90%" }
+          - alert: PostgresDown
+            expr: up{job="cnpg"} == 0
+            for: 5m
+            labels: { severity: critical }
+            annotations: { summary: "数据库集群 {{ $labels.cluster }} 无法访问" }
+          - alert: WalArchivingFailing
+            expr: increase(cnpg_pg_stat_archiver_failed_count[30m]) > 0 or cnpg_pg_stat_archiver_seconds_since_last_archival > 3600
+            for: 15m
+            labels: { severity: critical }
+            annotations: { summary: "数据库集群 {{ $labels.cluster }} 的 WAL 归档失败或超过 1 小时没有归档（备份不完整）" }
+          - alert: BackupStale
+            expr: time() - cnpg_collector_last_available_backup_timestamp > 30 * 3600
+            for: 30m
+            labels: { severity: critical }
+            annotations: { summary: "数据库集群 {{ $labels.cluster }} 超过 30 小时没有成功的基础备份" }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: basira-alertmanager, namespace: basira-infra }
+data:
+  alertmanager.yml: |
+    route:
+      receiver: ntf
+      group_by: [alertname, service, cluster]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 12h
+    receivers:
+      - name: ntf
+        webhook_configs:
+          - url: http://basira-ntf.basira-app:8083/internal/ops-alerts
+            send_resolved: true
+            http_config:
+              authorization: { type: Bearer, credentials_file: /etc/alertmanager/token/token }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: basira-prometheus, namespace: basira-infra }
+spec:
+  serviceName: basira-prometheus
+  replicas: 1
+  selector: { matchLabels: { app: basira-prometheus } }
+  template:
+    metadata:
+      labels: { app: basira-prometheus }
+      annotations: { basira.io/config-version: "1" }
+    spec:
+      serviceAccountName: basira-prometheus
+      securityContext: { runAsNonRoot: true, runAsUser: 65534, fsGroup: 65534 }
+      containers:
+        - name: prometheus
+          image: docker.io/prom/prometheus:v3.5.0
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=15d
+            - --web.enable-lifecycle
+          ports: [{ name: http, containerPort: 9090 }]
+          readinessProbe: { httpGet: { path: /-/ready, port: http } }
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { cpu: "2", memory: 2Gi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/prometheus }
+            - { name: data, mountPath: /prometheus }
+      volumes:
+        - name: config
+          configMap: { name: basira-prometheus }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 20Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: basira-prometheus, namespace: basira-infra }
+spec:
+  selector: { app: basira-prometheus }
+  ports: [{ name: http, port: 9090, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: basira-alertmanager, namespace: basira-infra }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: basira-alertmanager } }
+  template:
+    metadata:
+      labels: { app: basira-alertmanager }
+      annotations: { basira.io/config-version: "1" }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 65534, fsGroup: 65534 }
+      containers:
+        - name: alertmanager
+          image: docker.io/prom/alertmanager:v0.28.1
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
+          ports: [{ name: http, containerPort: 9093 }]
+          readinessProbe: { httpGet: { path: /-/ready, port: http } }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/alertmanager/alertmanager.yml, subPath: alertmanager.yml }
+            - { name: token, mountPath: /etc/alertmanager/token, readOnly: true }
+            - { name: data, mountPath: /alertmanager }
+      volumes:
+        - name: config
+          configMap: { name: basira-alertmanager }
+        - name: token
+          secret: { secretName: ops-alert-token }
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata: { name: basira-alertmanager, namespace: basira-infra }
+spec:
+  selector: { app: basira-alertmanager }
+  ports: [{ name: http, port: 9093, targetPort: http }]

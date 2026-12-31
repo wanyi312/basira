@@ -1,0 +1,317 @@
+# Basira 应用部署（部署与运维设计 3.4）。每个现场一份 values-<现场>.yaml 覆盖这里的默认值。
+global:
+  # 镜像仓库（import-offline.sh 的 TARGET）。本项目镜像为 <imageRegistry>/<image>:<tag>
+  imageRegistry: harbor.basira.local/basira
+  tag: "0.1.0"
+  imagePullSecrets: []
+  # CPU 架构（4.5）：镜像都是 amd64 + arm64 多架构的，节点按自己的架构拉取，默认不限制（混合架构集群也可以）。
+  # 只想调度到某一种架构的节点时填 amd64 或 arm64；单个部署单元可以用 units.<名称>.arch 覆盖。
+  arch: ""
+  # 前端 CSP 中的文件域名（前端设计 7.2）
+  filesOrigin: https://files.example.local
+  # 服务地址（同一命名空间内的 Service 名）
+  uris:
+    IAM_URI: http://basira-iam:8081
+    IAM_JWKS_URI: http://basira-iam:8081/.well-known/jwks.json
+    BIZ_URI: http://basira-biz-api:8082
+    NTF_URI: http://basira-ntf:8083
+    AUDIT_URI: http://basira-audit:8084
+    MODEL_URI: http://basira-model-engine:8085
+    SOURCE_URI: http://basira-source-api:8086
+    DATA_URI: http://basira-data-api:8087
+  # 中间件地址（Operator 创建的 Service，或甲方已有的实例）
+  env:
+    KAFKA_BOOTSTRAP: basira-kafka-bootstrap:9093
+    REDIS_HOST: basira-redis
+    REDIS_PORT: "6379"
+    MINIO_ENDPOINT: https://basira-minio:9000
+    MINIO_PUBLIC_ENDPOINT: https://files.example.local
+    CLAMD_HOST: basira-clamav
+    ES_URI: https://basira-es-http:9200
+    NEO4J_URI: http://basira-neo4j:7474
+
+# 数据库迁移：发布前由 Job 执行（templates/migrations.yaml），服务启动时只校验版本。units 为有数据库的部署单元
+# （取它的镜像、Secret、环境变量；同一服务的多个部署单元只写一个）。
+migrations:
+  enabled: true
+  timeoutSeconds: 900
+  units: [iam, biz-api, source-api, model-engine, data-api, audit, ntf]
+
+# 日志：JSON 格式（含 trace_id、账号、组织，令牌和密码等字段脱敏），供日志平台采集。本地排查时可关闭。
+logging:
+  json: true
+
+# Kafka 认证：每个服务一个 SCRAM 账号（infra/kafka.yaml 的 KafkaUser，带 ACL）。开启前先执行 infra/copy-kafka-users.sh，
+# 并把 global.env.KAFKA_BOOTSTRAP 改为 SCRAM 监听器（9094）。部署单元的账号默认为 basira-<服务>，可用 units.<名称>.kafkaUser 指定。
+kafka:
+  sasl:
+    enabled: false
+
+# 审计事件的发送方签名（评审 Z18）：Secret（infra/gen-audit-signing.sh 生成）中每个服务一个键（basira-<服务>），
+# 各服务只注入自己的密钥；审计服务挂载全部密钥按事件中的 service 校验。
+# mode：warn（切换期，不合格的照常入库并记日志）→ 确认日志中没有告警后改为 enforce（不合格的拒收，存入 au_malformed 并告警）。
+auditSigning:
+  enabled: false
+  secret: basira-audit-signing
+  mode: warn
+
+# 网络策略（评审 Z18，部署与运维设计 2.1）：本命名空间默认拒绝入站，按服务逐条放行（templates/networkpolicy.yaml）。
+# 入口控制器、监控所在的命名空间按实际环境填写。出站暂不限制（出口代理未部署）。
+networkPolicy:
+  enabled: false
+  ingressNamespace: kube-system
+  monitoring: { namespace: basira-infra, podLabels: { app: basira-prometheus } }
+  alerting: { namespace: basira-infra, podLabels: { app: basira-alertmanager } }
+  # 服务之间的调用（按代码中各服务使用的 *_URI 整理，2026-12-26）：键为被调用的部署单元，值为调用方部署单元。
+  # 新增调用时在这里补上，否则请求会被拒绝（连接超时）。
+  callers:
+    iam: [gateway, biz-api, biz-worker, biz-worker-track, data-api, data-projector, source-api, source-collector, model-engine, ntf, audit]
+    biz-api: [gateway, data-api, data-projector, model-engine, ntf]
+    ntf: [gateway, biz-api, biz-worker, biz-worker-track]
+    audit: [gateway]
+    model-engine: [gateway, biz-api, biz-worker, biz-worker-track, data-api, data-projector]
+    source-api: [gateway]
+    data-api: [gateway, biz-api, biz-worker, biz-worker-track, source-api, source-collector, model-engine]
+
+# 网关可热更新的配置（路由表、限流规则、管理接口来源网段），修改后约 1 分钟内生效，不用重启（API网关详细设计 2、3 章）。
+# 内容为 application.yml 的同名结构，其中的列表整体替换启动配置中的列表。
+gatewayDynamicConfig: |
+  # basira:
+  #   gateway:
+  #     admin:
+  #       allowed-cidrs: [10.0.0.0/8]
+
+# 部署单元。secret：由部署人员预先创建的 Secret（SOPS 加密保存在部署仓库），其中的键作为环境变量注入（数据库密码、客户端密钥等）；
+# files：以文件形式挂载的 Secret（签名私钥、ES/Neo4j 凭据等），挂载到 /var/run/secrets/basira/<名称>/。
+units:
+  gateway:
+    image: basira-gateway
+    port: 8080
+    managementPort: 8090   # 网关的健康检查和指标在单独端口（application.yml 中 management.server.port）
+    replicas: 2
+    resources: { requests: { cpu: "1", memory: 2Gi }, limits: { cpu: "2", memory: 2Gi } }
+    secret: basira-gateway
+    kafkaUser: basira-gateway
+    configMap: { name: basira-gateway-dynamic, mountPath: /etc/basira/gateway }
+  iam:
+    image: basira-iam
+    port: 8081
+    replicas: 2
+    resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { cpu: "2", memory: 2Gi } }
+    secret: basira-iam
+    files: { signing: basira-iam-signing }
+    env:
+      IAM_SIGNING_KEY_FILE: /var/run/secrets/basira/signing/signing.pem
+  biz-api:
+    image: basira-biz
+    port: 8082
+    replicas: 2
+    resources: { requests: { cpu: "1", memory: 2Gi }, limits: { cpu: "4", memory: 4Gi } }
+    secret: basira-biz
+    env: &bizEnv
+      BIZ_WORKER: "false"
+      BIZ_WORKER_TRACK: "false"
+      BIZ_SCHEDULER: "false"
+      BIZ_PDF_FONTS: /opt/basira/fonts/NotoSans-Regular.ttf,/opt/basira/fonts/NotoSansSC-Regular.ttf,/opt/basira/fonts/NotoNaskhArabic-Regular.ttf
+  biz-worker:
+    image: basira-biz
+    port: 8082
+    replicas: 2
+    service: false
+    resources: { requests: { cpu: "1", memory: 2Gi }, limits: { cpu: "4", memory: 4Gi } }
+    secret: basira-biz
+    env:
+      <<: *bizEnv
+      BIZ_WORKER: "true"
+      BIZ_SCHEDULER: "true"
+  biz-worker-track:
+    image: basira-biz
+    port: 8082
+    replicas: 2
+    service: false
+    resources: { requests: { cpu: "1", memory: 2Gi }, limits: { cpu: "2", memory: 3Gi } }
+    secret: basira-biz
+    env:
+      <<: *bizEnv
+      BIZ_WORKER_TRACK: "true"
+  source-api:
+    image: basira-source
+    port: 8086
+    replicas: 2
+    resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { cpu: "2", memory: 2Gi } }
+    secret: basira-source
+    # 信源凭据（文件名即 credential_ref）：按需搜索在 API 实例中执行，也需要
+    files: { sources: basira-source-credentials }
+    env:
+      SOURCE_COLLECTOR_ENABLED: "false"
+  source-collector:
+    image: basira-source
+    port: 8086
+    replicas: 2
+    service: false
+    resources: { requests: { cpu: "1", memory: 2Gi }, limits: { cpu: "2", memory: 3Gi } }
+    secret: basira-source
+    files: { sources: basira-source-credentials }
+    env:
+      SOURCE_COLLECTOR_ENABLED: "true"
+  model-engine:
+    image: basira-model
+    port: 8085
+    replicas: 2
+    resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { cpu: "2", memory: 2Gi } }
+    # 密钥：MODEL_DB_PASSWORD、MODEL_IAM_CLIENT_SECRET、MODEL_VOICEPRINT_KEY（声纹向量加密，Base64 32 字节；不配置则不能登记声纹）
+    #       MODEL_CREDENTIAL_KEY（管理台录入的模型 API Key 加密，Base64 32 字节；不配置则只能用挂载的凭据文件）
+    secret: basira-model
+    files: { model-credentials: basira-model-credentials }
+    env:
+      MODEL_CREDENTIALS_DIR: /var/run/secrets/basira/model-credentials
+  data-api:
+    image: basira-data
+    port: 8087
+    replicas: 2
+    resources: { requests: { cpu: "1", memory: 2Gi }, limits: { cpu: "4", memory: 4Gi } }
+    secret: basira-data
+    files: { es: basira-es-credentials, neo4j: basira-neo4j-credentials }
+    env: &dataEnv
+      DATA_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/ext,classpath:db/ext-h3
+      DATA_EXT_POSTGIS: "true"
+      DATA_EXT_H3: "true"
+      DATA_EXT_PGVECTOR: "true"
+      DATA_SEARCH_ENGINE: elasticsearch
+      DATA_GRAPH_ENGINE: neo4j
+      ES_INDEX_PREFIX: basira
+      ES_CREDENTIALS_FILE: /var/run/secrets/basira/es/credentials
+      NEO4J_DATABASE: neo4j
+      NEO4J_CREDENTIALS_FILE: /var/run/secrets/basira/neo4j/credentials
+      DATA_PROJECTION_ENABLED: "false"
+  data-projector:
+    image: basira-data
+    port: 8087
+    replicas: 2
+    service: false
+    resources: { requests: { cpu: "1", memory: 2Gi }, limits: { cpu: "2", memory: 3Gi } }
+    secret: basira-data
+    files: { es: basira-es-credentials, neo4j: basira-neo4j-credentials }
+    env:
+      <<: *dataEnv
+      DATA_PROJECTION_ENABLED: "true"
+  audit:
+    image: basira-audit
+    port: 8084
+    replicas: 2
+    resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { cpu: "2", memory: 2Gi } }
+    secret: basira-audit
+    files: { anchor: basira-audit-anchor }
+    env:
+      AUDIT_ANCHOR_PRIVATE_KEY_FILE: /var/run/secrets/basira/anchor/private.pem
+      AUDIT_ANCHOR_PUBLIC_KEY_FILE: /var/run/secrets/basira/anchor/public.pem
+  ntf:
+    image: basira-ntf
+    port: 8083
+    replicas: 2
+    resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { cpu: "2", memory: 2Gi } }
+    secret: basira-ntf
+    env:
+      NTF_WATERMARK_FONTS: /opt/basira/fonts/NotoSans-Regular.ttf,/opt/basira/fonts/NotoSansSC-Regular.ttf,/opt/basira/fonts/NotoNaskhArabic-Regular.ttf
+
+web:
+  workbench: { image: basira-web-workbench, replicas: 2 }
+  admin: { image: basira-web-admin, replicas: 2 }
+  resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 256Mi } }
+
+# 入口（Ingress）。每个前端一个主机名（前端设计：工作台、管理台不同域名）；host 为空时匹配任何主机名。
+ingress:
+  className: ""
+  annotations: {}
+  apps:
+    workbench: { enabled: false, host: "", tlsSecret: "" }
+    admin: { enabled: false, host: "", tlsSecret: "" }
+
+# 内网向量模型（模型引擎服务详细设计 16.11）：llama.cpp 的 llama-server 提供 OpenAI 兼容的 /v1/embeddings，只用 CPU。
+# 默认关闭。开启后在管理台“模型提供方”添加：能力“向量”，网络“内网”，地址 http://basira-embedding:8080/v1，模型名为 model.alias，
+# 不需要凭据；Qwen3-Embedding 的查询模板填 "Instruct: <任务说明>\nQuery: {text}"，文档模板留空。
+# 向量维度必须和数据服务的向量索引一致（1024 维）。
+embedding:
+  enabled: false
+  # 第三方镜像，同时有 amd64 和 arm64（third-party-images.txt）；离线现场改成 import-offline.sh 推送后的地址
+  image: ghcr.io/ggml-org/llama.cpp:server-b13559
+  arch: ""
+  model:
+    file: Qwen3-Embedding-0.6B-Q8_0.gguf
+    # 首次启动时下载到持久卷并校验 sha256；url 为空时不下载，需要事先把文件放进持久卷（离线现场）
+    url: https://www.modelscope.cn/models/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/master/Qwen3-Embedding-0.6B-Q8_0.gguf
+    sha256: 06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439
+    alias: qwen3-embedding-0.6b
+    # Qwen3-Embedding 取最后一个词元（last）；bge 系列为 cls
+    pooling: last
+  # 下载模型文件时使用的代理（可空）
+  downloadProxy: ""
+  # 推理线程数、并发槽位数；上下文按槽位平分，每个槽位要容纳一段最长的输入
+  threads: 16
+  parallel: 4
+  contextSize: 16384
+  storage: { size: 2Gi, storageClass: "" }
+  resources: { requests: { cpu: "4", memory: 2Gi }, limits: { cpu: "16", memory: 6Gi } }
+  # 只允许模型引擎服务访问（集群要启用网络策略才生效）
+  networkPolicy: true
+
+# 态势聚合服务（信源服务详细设计第 13 章）：工作台态势地图的公开图层（航班、船舶、卫星、地震、火点、冲突事件等）。
+# 第三方开源项目 Shadowbroker 的后端（AGPL-3.0，镜像同时有 amd64 和 arm64）。它从公网拉取公开数据，
+# 只允许信源服务访问；它的去中心化网络、Tor、MQTT 全部关闭。开启后给 source-api 配置
+#   SITUATION_FEED_URL=http://basira-situation-feed:8000 和 secretEnv.SITUATION_FEED_ADMIN_KEY（见 values-validation.yaml）。
+situation:
+  enabled: false
+  image: ghcr.io/bigbodycobain/shadowbroker-backend:0.9.83
+  arch: ""
+  # 访问公网使用的代理（可空）
+  proxy: ""
+  # 其他环境变量（例如船舶数据需要的 AIS_API_KEY 不要写在这里，放进密钥）
+  env: {}
+  # 取自密钥的环境变量：变量名 -> { name: 密钥名, key: 键, optional: true|false }。
+  # 例如航班数据需要的 OpenSky 账号（OPENSKY_CLIENT_ID / OPENSKY_CLIENT_SECRET）。没有它，航班只剩少量补充来源
+  secretEnv: {}
+  resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { cpu: "2", memory: 3Gi } }
+  networkPolicy: true
+
+# 音频适配服务（模型引擎服务详细设计 16.13）：语音转写（远端降噪 + 远端转写引擎）、说话人分离、声纹提取。
+# 本项目镜像（basira-audio-adapter，amd64 + arm64），说话人模型已打进镜像。在管理台把三个能力的提供方
+# 端点都配成 http://basira-audio:8080/v1。
+audio:
+  enabled: false
+  image: basira-audio-adapter
+  tag: ""
+  arch: ""
+  replicas: 1
+  denoise:
+    # 降噪服务（POST /api/v1/denoise，GET /api/v1/denoise/{task_id}/download；输入输出 16 kHz 单声道 16 bit 裸 PCM）
+    url: ""
+    # 转写引擎取降噪结果用的地址，空表示同 url
+    urlForEngine: ""
+  asr:
+    # 转写引擎（同步接口，音频通过 uri 提供；引擎只能访问降噪服务，所以转写前一定先降噪）
+    url: ""
+    path: /tuling/asrc/v3/process
+    # 语种代码:引擎语种名（2026-12-26 在验证服务器实测引擎支持以下 6 种）；其他语种报“不支持”。
+    # defaultLanguage 留空：素材没有语种时报“需要指定语种”。引擎对不认识的语种名不报错，而是按英语转写出乱码，不能猜
+    languages: zh:chinese,en:english,ar:arabic,ru:russian,fa:persian,ur:urdu
+    defaultLanguage: ""
+    concurrency: 2
+  speaker:
+    # sherpa-onnx：pyannote segmentation-3.0 + 3D-Speaker CAM++（中英文增强版，192 维）
+    threads: 4
+    concurrency: 2
+    # 聚类阈值：越小越容易把同一个人分成多个说话人
+    clusterThreshold: 0.5
+    # 说话人分离前是否也降噪（默认否：降噪服务只有一个工作进程，留给转写；降噪不改变时长，时间轴一致）
+    denoise: false
+  ocr:
+    # 图文识别引擎（图灵 uocr v2 单文件接口，multipart：trackId、category、picFile）；空表示不提供文字识别（/v1/images/ocr 返回 503）。
+    # 在管理台“模型提供方”中添加能力为“文字识别（OCR）”的提供方，地址填本适配服务的 /v1，模型名任意（如 uocr）。
+    url: ""
+    path: /tuling/uocr/v2/recognize
+    category: atlas.mix
+    concurrency: 4
+    timeoutSeconds: 120
+  resources: { requests: { cpu: "1", memory: 1Gi }, limits: { cpu: "8", memory: 4Gi } }
+  # 只允许模型引擎服务访问（集群要启用网络策略才生效）
+  networkPolicy: true

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: basira
+description: Basira 应用（8 个后端服务的 14 个部署单元 + 2 个前端）。中间件由各自的 Operator 安装，不在本 Chart 中。
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

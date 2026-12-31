@@ -1,0 +1,555 @@
+/* 自绘区域的颜色。浅色值与原先写死的值一致，管理台外观不变；工作台（tactical）换成深色。 */
+:root {
+  --basira-page-bg: #f0f2f5;
+  --basira-code-bg: #f6f8fa;
+  --basira-placeholder-bg: #f5f5f5;
+  --basira-text-muted: #666;
+  --basira-active-bg: #e6f4ff;
+  --basira-mark-bg: #fff1b8;
+  --basira-mark-fg: inherit;
+  --basira-canvas-bg: #fafbfc;
+  --basira-graph-label: #333;
+  --basira-graph-border: #333;
+  --basira-graph-edge: #7a8699;
+  --basira-graph3d-glow: #ffffff;
+  --basira-graph3d-grid: rgba(0, 0, 0, 0.05);
+  --basira-graph3d-shell: #b8c2cc;
+  --basira-graph3d-body-hi: #ffffff;
+  --basira-graph3d-body-lo: #dfe5ec;
+  --basira-graph3d-pill: rgba(255, 255, 255, 0.92);
+  --basira-watermark: rgba(0, 0, 0, 0.09);
+}
+
+:root[data-theme='tactical'] {
+  --basira-page-bg: #04070a;
+  --basira-code-bg: #0b1219;
+  --basira-placeholder-bg: #0b1219;
+  --basira-text-muted: #98adab;
+  --basira-active-bg: #0f1a20;
+  --basira-mark-bg: #b0822f;
+  --basira-mark-fg: #04070a;
+  --basira-canvas-bg: #080d12;
+  --basira-canvas-radius: 2px;
+  --basira-brand-border: #2c626b;
+  --basira-brand-mark: #5bb083;
+  --basira-graph-label: #c9d5d3;
+  --basira-graph-border: #04070a;
+  --basira-graph-edge: #2c626b;
+  --basira-graph3d-glow: #0e1a22;
+  --basira-graph3d-grid: rgba(91, 176, 131, 0.06);
+  --basira-graph3d-shell: #1f4a52;
+  --basira-graph3d-body-hi: #2a3a44;
+  --basira-graph3d-body-lo: #04070a;
+  --basira-graph3d-pill: rgba(8, 13, 18, 0.92);
+  --basira-watermark: rgba(201, 213, 211, 0.06);
+  background: #04070a;
+  scrollbar-color: #1f4a52 #04070a;
+}
+
+:root[data-theme='tactical'] ::selection {
+  background: #1f4a52;
+  color: #c9d5d3;
+}
+
+/* 键盘焦点环固定用主色，2px 外扩 2px（规范第 7 节） */
+:root[data-theme='tactical'] :focus-visible {
+  outline: 2px solid #5bb083;
+  outline-offset: 2px;
+}
+
+/* 侧栏当前项：起始边一道 2px 主色竖条，标出“你在这里” */
+:root[data-theme='tactical'] .basira-nav .ant-menu-item-selected {
+  box-shadow: inset 2px 0 0 #4e9c74;
+}
+:root[data-theme='tactical'][dir='rtl'] .basira-nav .ant-menu-item-selected {
+  box-shadow: inset -2px 0 0 #4e9c74;
+}
+
+/* 工作台外框：品牌条与顶栏同高，侧栏、品牌条用细线和内容区分开 */
+:root[data-theme='tactical'] .basira-sider {
+  border-inline-end: 1px solid #16323a;
+}
+:root[data-theme='tactical'] .basira-brand {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  padding-block: 0 !important;
+  border-block-end: 1px solid #16323a;
+  margin-block-end: 8px;
+}
+
+/* 告警等列表：行首 2px 竖条按级别着色（级别标签里仍有文字，颜色不是唯一信号） */
+:root[data-theme='tactical'] .basira-sev > td:first-child {
+  box-shadow: inset 2px 0 0 var(--basira-sev, transparent);
+}
+:root[data-theme='tactical'][dir='rtl'] .basira-sev > td:first-child {
+  box-shadow: inset -2px 0 0 var(--basira-sev, transparent);
+}
+.basira-sev-critical { --basira-sev: #c4514a; }
+.basira-sev-high { --basira-sev: #b0822f; }
+.basira-sev-medium { --basira-sev: #4a72ad; }
+.basira-sev-low { --basira-sev: #5c666e; }
+
+/* 数字列上下对齐 */
+.ant-table {
+  font-variant-numeric: tabular-nums;
+}
+
+/* “跳到主要内容”：平时隐藏，按 Tab 聚焦时出现在左上角 */
+.basira-skip {
+  position: absolute;
+  inset-inline-start: 8px;
+  top: -48px;
+  z-index: 1000;
+  padding: 6px 12px;
+  background: #1f5fbf;
+  color: #fff;
+}
+.basira-skip:focus {
+  top: 8px;
+}
+:root[data-theme='tactical'] .basira-skip {
+  background: #4e9c74;
+  color: #04070a;
+}
+
+/* 媒体信源列表：每行左侧是信源的标识色 */
+/* 媒体信源（版式与演示系统一致：统计卡、筛选栏、带媒体色条的卡片列表、右侧详情面板） */
+.basira-news-live { font-size: 11px; line-height: 18px; padding: 0 8px; border: 1px solid; border-radius: 2px; font-weight: 500; }
+.basira-news-live.is-live { color: var(--news-ok); border-color: color-mix(in srgb, var(--news-ok) 45%, transparent); }
+.basira-news-live.is-down { color: var(--news-bad); border-color: color-mix(in srgb, var(--news-bad) 45%, transparent); }
+.basira-news-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-block-end: 12px; }
+.basira-stat {
+  display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; text-align: start; font: inherit; color: inherit;
+  background: var(--news-surface); border: 1px solid var(--news-border); border-radius: 2px;
+}
+.basira-stat.is-button { cursor: pointer; }
+.basira-stat.is-button:hover, .basira-stat[aria-pressed='true'] { background: var(--basira-active-bg); border-color: var(--news-strong); }
+.basira-stat.is-button:focus-visible { outline: 2px solid var(--news-primary); outline-offset: 1px; }
+.basira-stat-label { font-size: 13px; font-weight: 600; color: var(--basira-text-muted); }
+.basira-stat-value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.basira-stat-value.is-ok { color: var(--news-ok); }
+.basira-stat-value.is-bad { color: var(--news-bad); }
+.basira-stat-value.is-warn { color: var(--news-warn); }
+/* 风险构成（doc/风险分制设计.md）：规则、权重、各条件是否满足 */
+.basira-risk-rules { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.basira-risk-conds { list-style: none; margin: 4px 0 0; padding-inline-start: 4px; display: grid; gap: 2px; font-size: 12px; }
+.basira-risk-conds li { display: flex; gap: 6px; align-items: baseline; }
+.basira-risk-conds .is-passed { color: inherit; }
+.basira-risk-conds .is-passed .anticon { color: var(--ant-color-success, #389e0d); }
+.basira-risk-conds .is-failed { color: var(--basira-text-muted); }
+.basira-stat-suffix { font-size: 14px; font-weight: 400; color: var(--basira-text-muted); }
+.basira-news-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; margin-block-end: 12px;
+  background: var(--news-surface); border: 1px solid var(--news-border); border-radius: 2px; }
+.basira-news-body { display: flex; gap: 12px; align-items: flex-start; }
+.basira-news-main { flex: 1; min-inline-size: 0; }
+.basira-news-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.basira-news-row {
+  display: flex; flex-direction: column; gap: 6px; inline-size: 100%; padding: 10px 14px; text-align: start; font: inherit; color: inherit;
+  background: var(--news-surface); border: 1px solid var(--news-border); border-inline-start-width: 3px; border-radius: 2px; cursor: pointer;
+}
+.basira-news-row:hover { background: var(--basira-active-bg); }
+.basira-news-row[aria-current='true'] { background: var(--basira-active-bg); border-block-color: var(--news-strong); border-inline-end-color: var(--news-strong); }
+.basira-news-row:focus-visible { outline: 2px solid var(--news-primary); outline-offset: 1px; }
+.basira-news-title { font-weight: 600; line-height: 1.45; }
+/* 译文标题：原文标题之下、原文摘要之上（原文语种与界面语言不同时显示） */
+.basira-tr-title { font-size: 13px; line-height: 1.5; color: var(--ant-color-text, inherit); }
+.basira-news-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--basira-text-muted); }
+.basira-news-meta .ant-tag { margin: 0; }
+.basira-news-meta .is-ok { color: var(--news-ok); }
+.basira-news-meta .is-bad { color: var(--news-bad); }
+.basira-news-summary {
+  font-size: 13px; color: var(--basira-text-muted); line-height: 1.55;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.basira-news-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.basira-news-chips .ant-tag { margin: 0; }
+.basira-chip { font-size: 12px; line-height: 18px; padding: 0 6px; border: 1px solid var(--news-strong); border-radius: 2px; color: var(--basira-text-muted); }
+.basira-news-panel {
+  inline-size: min(440px, 36vw); flex-shrink: 0; position: sticky; top: 0; max-block-size: calc(100vh - 104px);
+  display: flex; flex-direction: column; background: var(--news-surface); border: 1px solid var(--news-border); border-radius: 2px;
+}
+.basira-news-panel-head { display: flex; justify-content: space-between; gap: 8px; padding: 14px 16px; border-block-end: 1px solid var(--news-border); }
+.basira-news-panel-body { padding: 14px 16px; overflow-y: auto; flex: 1; }
+.basira-news-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-block-start: 1px solid var(--news-border); }
+.basira-news-section { margin-block-start: 16px; }
+.basira-section-label { margin: 0 0 8px; font-size: 12px; font-weight: 500; color: var(--basira-text-muted); }
+.basira-news-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.basira-news-facts > div { padding: 8px 10px; background: var(--basira-code-bg); border-radius: 2px; }
+.basira-news-facts dt { font-size: 11px; color: var(--basira-text-muted); }
+.basira-news-facts dd { margin: 2px 0 0; }
+.basira-news-translation { padding: 10px 12px; background: var(--basira-code-bg); border: 1px solid var(--news-border); border-radius: 2px; }
+.basira-news-picture > summary { cursor: pointer; color: var(--basira-text-muted); }
+.basira-health-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-block-end: 8px; background: var(--basira-code-bg); border: 1px solid var(--news-border); border-radius: 2px; }
+.basira-health-name { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-weight: 500; margin-block-end: 4px; }
+.basira-dot { inline-size: 8px; block-size: 8px; border-radius: 50%; margin-block-start: 6px; flex-shrink: 0; background: var(--basira-text-muted); }
+.basira-dot.is-ok { background: var(--news-ok); }
+.basira-dot.is-warn { background: var(--news-warn); }
+.basira-dot.is-bad { background: var(--news-bad); }
+@media (max-width: 1200px) { .basira-news-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1000px) {
+  .basira-news-body { flex-direction: column; }
+  .basira-news-panel { position: static; inline-size: 100%; max-block-size: none; }
+}
+
+/* 研判工作台（文档情报中心、音频分析台）：左栏文件列表、中栏原文、右栏分析 */
+.basira-wb { display: flex; gap: 12px; align-items: flex-start; min-height: calc(100vh - 120px); }
+.basira-wb-left { inline-size: 250px; flex-shrink: 0; position: sticky; top: 0; max-block-size: calc(100vh - 104px); overflow-y: auto; }
+.basira-wb-body { flex: 1; min-inline-size: 0; display: flex; gap: 12px; align-items: flex-start; }
+.basira-wb-center { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: 12px; }
+.basira-wb-right { inline-size: min(400px, 34vw); flex-shrink: 0; position: sticky; top: 0; max-block-size: calc(100vh - 104px); overflow-y: auto; }
+.basira-wb-empty { flex: 1; padding: 64px 0; }
+.basira-file-list { list-style: none; margin: 0; padding: 0; }
+.basira-file-row {
+  display: flex; flex-direction: column; gap: 4px; inline-size: 100%; padding: 8px 10px; text-align: start;
+  font: inherit; color: inherit; background: none; border: 0; border-inline-start: 2px solid transparent; cursor: pointer;
+}
+.basira-file-row:hover, .basira-file-row[aria-current='true'] { background: var(--basira-active-bg); }
+.basira-file-row[aria-current='true'] { border-inline-start-color: var(--ant-color-primary, #4e9c74); }
+.basira-file-name { font-weight: 600; overflow-wrap: anywhere; }
+.basira-file-meta { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; color: var(--basira-text-muted); }
+.basira-file-meta .ant-tag { margin: 0; }
+.basira-wb-segments { max-block-size: 62vh; overflow-y: auto; }
+.basira-seg { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 6px 8px; border-inline-start: 2px solid transparent; }
+.basira-seg.is-split { grid-template-columns: auto 1fr 1fr; }
+.basira-seg.is-active { background: var(--basira-active-bg); border-inline-start-color: var(--ant-color-primary, #4e9c74); }
+.basira-seg-text, .basira-seg-translation { line-height: 1.7; grid-column: auto; }
+.basira-seg:not(:has(.basira-seg-time)) { grid-template-columns: 1fr; }
+.basira-seg.is-split:not(:has(.basira-seg-time)) { grid-template-columns: 1fr 1fr; }
+.basira-seg-translation { color: var(--basira-text-muted); }
+.basira-seg-time {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font: inherit; font-size: 12px;
+  font-variant-numeric: tabular-nums; color: var(--basira-text-muted); background: none; border: 0; padding: 0; cursor: pointer;
+}
+.basira-seg-speaker { border-inline-start: 3px solid; padding-inline-start: 4px; color: inherit; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 说话人显示为人名时，时间列取固定宽度，各行正文对齐 */
+.basira-wb-segments.has-names .basira-seg-time { inline-size: 96px; }
+.basira-mark { background: var(--basira-mark-bg); color: var(--basira-mark-fg); padding: 0 1px; }
+.basira-selection { display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 6px 10px; margin-block-end: 8px; background: var(--basira-active-bg); }
+.basira-group { margin-block-end: 12px; }
+.basira-snippet { font-size: 13px; color: var(--basira-text-muted); border-inline-start: 2px solid var(--ant-color-border, #1f4a52); padding-inline-start: 8px; }
+.basira-wave { block-size: 64px; cursor: pointer; margin-block-start: 8px; }
+.basira-wave canvas { inline-size: 100%; block-size: 100%; display: block; }
+.basira-lanes { margin-block-start: 8px; display: flex; flex-direction: column; gap: 4px; }
+.basira-lane { display: flex; align-items: center; gap: 8px; }
+.basira-lane-label { inline-size: 72px; flex-shrink: 0; font-size: 12px; color: var(--basira-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.basira-lane-track { position: relative; flex: 1; block-size: 12px; background: var(--basira-code-bg); cursor: pointer; }
+.basira-lane-span { position: absolute; inset-block: 1px; opacity: 0.85; }
+.basira-lane-cursor { position: absolute; inset-block: -2px; inline-size: 1px; background: var(--ant-color-text, #c9d5d3); }
+@media (max-width: 1100px) {
+  .basira-wb, .basira-wb-body { flex-direction: column; }
+  .basira-wb-left, .basira-wb-right { position: static; inline-size: 100%; max-block-size: none; }
+}
+
+/*
+ * 页面框架：整页固定为一屏高，只有内容区（#main）滚动，菜单栏和页头不随内容滑动。
+ * 内容区和菜单栏的滚动条隐藏，仍可用滚轮、触控板和键盘滚动。
+ * 内容区里的吸附面板（position: sticky）相对内容区定位：top 为 0，留白来自内容区的内边距。
+ */
+.basira-shell { height: 100vh; overflow: hidden; }
+.basira-shell-body { flex: 1; min-height: 0; }
+.basira-shell-main { min-height: 0; display: flex; flex-direction: column; }
+.basira-main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.basira-main::-webkit-scrollbar { display: none; }
+.basira-shell .basira-sider .ant-layout-sider-children { overflow-y: auto; scrollbar-width: none; }
+.basira-shell .basira-sider .ant-layout-sider-children::-webkit-scrollbar { display: none; }
+
+/* 研判工作台：实体、关系页签的操作栏；转写编辑（已修改的段落标出，保存栏固定在底部） */
+.basira-wb-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-block: 8px;
+}
+.basira-seg-edit {
+  padding: 6px 8px;
+  border-inline-start: 3px solid transparent;
+}
+.basira-seg-edit.is-changed {
+  border-inline-start-color: var(--basira-mark-bg);
+  background: var(--basira-active-bg);
+}
+.basira-transcript-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px;
+  margin-top: 8px;
+  background: var(--basira-page-bg);
+  border-top: 1px solid var(--basira-placeholder-bg);
+}
+
+/* 态势总览：一条指标带（分隔线而不是一排卡片）、地图与告警流并排、下方三栏 */
+/* 态势总览：一屏内的控制台（指标条 + 地图 + 右侧栏），明细在下方 */
+.basira-ov-console {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  block-size: 100%;
+  min-block-size: 620px;
+}
+.basira-ov-top { display: flex; align-items: stretch; gap: 16px; }
+.basira-ov-top h1 { font-size: 18px; font-weight: 600; margin: 0; align-self: center; white-space: nowrap; }
+.basira-ov-updated { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--basira-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.basira-ov-kpis {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border: 1px solid var(--basira-ov-line, #d9dee3);
+  background: var(--basira-canvas-bg);
+  min-inline-size: 0;
+}
+.basira-ov-kpi {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: 'label label' 'value note';
+  align-items: baseline;
+  column-gap: 8px;
+  padding: 6px 14px 7px;
+  border-inline-start: 1px solid var(--basira-ov-line, #d9dee3);
+  color: inherit;
+  min-inline-size: 0;
+}
+.basira-ov-kpi:first-child { border-inline-start: 0; }
+a.basira-ov-kpi:hover { background: var(--basira-active-bg); color: inherit; }
+a.basira-ov-kpi:focus-visible { outline: 2px solid var(--basira-brand-mark, #2f8f63); outline-offset: -2px; }
+.basira-ov-kpi-label { grid-area: label; font-size: 12px; color: var(--basira-text-muted); }
+.basira-ov-kpi-value { grid-area: value; font-size: 22px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.basira-ov-kpi-note { grid-area: note; font-size: 12px; color: var(--basira-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
+.basira-ov-kpi[data-tone='warn'] .basira-ov-kpi-value { color: #e08a2e; }
+.basira-ov-kpi[data-tone='crit'] .basira-ov-kpi-value { color: #e5394f; }
+.basira-ov-kpi[data-tone='crit'] { box-shadow: inset 0 -2px 0 #e5394f; }
+
+.basira-ov-main {
+  flex: 1;
+  min-block-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 10px;
+}
+.basira-ov-map { min-block-size: 0; min-inline-size: 0; }
+.basira-ov-rail {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  border: 1px solid var(--basira-ov-line, #d9dee3);
+  background: var(--basira-canvas-bg);
+}
+.basira-ov-rail h2, .basira-ov-panel h2 { font-size: 14px; font-weight: 600; margin: 0; }
+
+/* AI 简报：栏顶，默认四行，可展开 */
+.basira-ov-brief { padding: 10px 12px; border-block-end: 1px solid var(--basira-ov-line, #d9dee3); border-inline-start: 3px solid var(--basira-brand-mark, #2f8f63); }
+.basira-ov-brief > header { display: flex; align-items: center; gap: 8px; margin-block-end: 6px; }
+.basira-ov-brief > header .basira-ov-muted { flex: 1; text-align: end; font-variant-numeric: tabular-nums; }
+.basira-ov-brief-text {
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 0;
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.basira-ov-brief-text[data-open='true'] { -webkit-line-clamp: unset; max-block-size: 40vh; overflow-y: auto; }
+.basira-ov-more { font-size: 12px; margin-block-start: 4px; }
+
+/* 栏内切换：告警 / 重点目标 / 待办 */
+.basira-ov-tabs { display: flex; border-block-end: 1px solid var(--basira-ov-line, #d9dee3); }
+.basira-ov-tabs button {
+  flex: 1;
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 4px 7px;
+  background: none;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  color: var(--basira-text-muted);
+  cursor: pointer;
+}
+.basira-ov-tabs button[aria-selected='true'] { color: inherit; font-weight: 600; border-block-end-color: var(--basira-brand-mark, #2f8f63); }
+.basira-ov-tabs button:focus-visible { outline: 2px solid var(--basira-brand-mark, #2f8f63); outline-offset: -2px; }
+.basira-ov-tab-count { margin-inline-start: 6px; font-variant-numeric: tabular-nums; }
+.basira-ov-panel-body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.basira-ov-pad { padding: 12px; }
+.basira-ov-all-link { display: block; font-size: 12px; }
+
+.basira-ov-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
+.basira-ov-chips button {
+  --sev: var(--basira-text-muted);
+  font: inherit;
+  font-size: 12px;
+  padding: 1px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--sev) 70%, transparent);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.basira-ov-chips button[aria-pressed='true'] { background: color-mix(in srgb, var(--sev) 24%, transparent); border-color: var(--sev); }
+.basira-ov-chips button:focus-visible { outline: 2px solid var(--basira-brand-mark, #2f8f63); outline-offset: 1px; }
+.basira-ov-batch { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--basira-active-bg); font-size: 12px; }
+.basira-ov-batch > span { flex: 1; }
+.basira-ov-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-block-size: 0; }
+.basira-ov-empty { padding: 32px 12px; }
+
+/* 告警：第一行目标 + 时间，第二行严重程度 + 规则 */
+.basira-ov-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 9px;
+  border-inline-start: 3px solid var(--sev);
+  border-block-end: 1px solid var(--basira-ov-line, #d9dee3);
+}
+.basira-ov-alert:hover { background: var(--basira-active-bg); }
+.basira-ov-alert-body { flex: 1; min-inline-size: 0; }
+.basira-ov-alert-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-inline-size: 0; }
+.basira-ov-alert-subject { font-weight: 600; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.basira-ov-alert-subject:hover { text-decoration: underline; color: inherit; }
+.basira-ov-alert-line time { font-size: 12px; color: var(--basira-text-muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.basira-ov-alert-meta { display: flex; align-items: center; gap: 4px 8px; margin-block-start: 2px; font-size: 12px; color: var(--basira-text-muted); min-inline-size: 0; }
+.basira-ov-alert-meta .ant-tag { margin-inline-end: 0; }
+.basira-ov-sev { color: var(--sev); flex-shrink: 0; }
+.basira-ov-rule { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+
+.basira-ov-targets, .basira-ov-queue { list-style: none; margin: 0; padding: 0; }
+.basira-ov-targets li { border-inline-start: 3px solid var(--sev); border-block-end: 1px solid var(--basira-ov-line, #d9dee3); }
+.basira-ov-targets button {
+  font: inherit; color: inherit; background: none; border: 0; padding: 7px 10px; cursor: pointer; inline-size: 100%;
+  display: flex; flex-direction: column; gap: 2px; text-align: start;
+}
+.basira-ov-targets button:hover:not(:disabled) { background: var(--basira-active-bg); }
+.basira-ov-targets button:disabled { cursor: default; }
+.basira-ov-target-name { font-weight: 600; font-variant-numeric: tabular-nums; }
+.basira-ov-queue li {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  padding: 6px 12px; border-block-end: 1px solid var(--basira-ov-line, #d9dee3);
+}
+.basira-ov-panel .basira-ov-queue li { padding-inline: 0; }
+.basira-ov-queue li:last-child { border-block-end: 0; }
+.basira-ov-queue li > a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+.basira-ov-muted { color: var(--basira-text-muted); font-size: 12px; margin: 0; }
+
+.basira-ov-lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; margin-block-start: 10px; }
+.basira-ov-panel { border: 1px solid var(--basira-ov-line, #d9dee3); background: var(--basira-canvas-bg); padding: 10px 12px 12px; min-inline-size: 0; }
+.basira-ov-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
+
+@media (max-width: 1280px) {
+  .basira-ov-top { flex-wrap: wrap; }
+  .basira-ov-kpis { order: 3; flex-basis: 100%; }
+  .basira-ov-main { grid-template-columns: minmax(0, 1fr) 340px; }
+}
+@media (max-width: 1000px) {
+  .basira-ov-console { block-size: auto; }
+  .basira-ov-kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .basira-ov-main { grid-template-columns: minmax(0, 1fr); }
+  .basira-ov-map { block-size: 70vh; }
+  .basira-ov-rail { max-block-size: 80vh; }
+  .basira-ov-lower { grid-template-columns: minmax(0, 1fr); }
+}
+
+.basira-linklike { font: inherit; background: none; border: 0; padding: 0; color: var(--ant-color-link, #1677ff); cursor: pointer; text-align: start; }
+
+/* 态势地图（地图始终是深色，浮层固定用深色） */
+.basira-sitmap { position: relative; border: 1px solid var(--basira-ov-line, #d9dee3); background: #05090d; overflow: hidden; color: #c9d5d3; }
+/* maplibre-gl.css 后加载，.maplibregl-map 会把定位改回 relative（高度变 0），这里提高优先级 */
+.basira-sitmap .basira-sitmap-canvas { position: absolute; inset: 0; }
+.basira-sitmap-box { position: absolute; border: 1px dashed #8fd3ff; background: rgba(143, 211, 255, 0.08); pointer-events: none; }
+.basira-sitmap-dock {
+  position: absolute; top: 10px; left: 10px; z-index: 2; /* 地图恒为从左到右，缩放按钮在右上 */
+  max-block-size: calc(100% - 56px); display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+}
+.basira-sitmap-card {
+  display: flex; align-items: flex-start; gap: 8px; padding: 7px 12px 7px 10px;
+  background: rgba(5, 9, 13, 0.88); border: 1px solid #1f4a52; font-size: 12px; line-height: 1.5;
+}
+.basira-sitmap-card strong { display: block; font-size: 13px; font-weight: 600; color: #e6eef0; }
+.basira-sitmap-figures { display: flex; gap: 12px; font-variant-numeric: tabular-nums; }
+.basira-sitmap-dot { inline-size: 8px; block-size: 8px; border-radius: 50%; margin-block-start: 6px; background: #3ecf8e; box-shadow: 0 0 0 3px rgba(62, 207, 142, 0.18); flex-shrink: 0; }
+.basira-sitmap-card[data-state='error'] .basira-sitmap-dot { background: #f0a33a; box-shadow: 0 0 0 3px rgba(240, 163, 58, 0.18); }
+.basira-sitmap-card[data-state='none'] .basira-sitmap-dot { background: #6b7c80; box-shadow: none; }
+.basira-sitmap .basira-sitmap-layers-btn { background: rgba(5, 9, 13, 0.88); border-color: #1f4a52; color: #e6eef0; }
+.basira-sitmap .basira-sitmap-layers-btn:hover { border-color: #3ee0c8; color: #e6eef0; }
+.basira-sitmap-layers {
+  display: flex; flex-direction: column; min-block-size: 0; inline-size: 340px; max-inline-size: calc(100vw - 40px);
+  background: rgba(5, 9, 13, 0.94); border: 1px solid #1f4a52;
+}
+.basira-sitmap-layers-tools { display: flex; gap: 6px; padding: 8px; border-block-end: 1px solid #16323a; }
+.basira-sitmap-layers-tools .ant-btn { color: #98adab; }
+.basira-sitmap-layers-scroll { overflow-y: auto; padding: 4px 10px 8px; min-block-size: 0; }
+.basira-sitmap-layers details { border-block-end: 1px solid #16323a; padding-block: 4px; }
+.basira-sitmap-layers details:last-of-type { border-block-end: 0; }
+.basira-sitmap-layers summary {
+  display: flex; align-items: center; cursor: pointer;
+  font-size: 12px; color: #98adab; padding-block: 3px; list-style: none;
+}
+.basira-sitmap-layers summary .basira-sitmap-count { margin-inline-start: auto; }
+.basira-sitmap-layers summary::-webkit-details-marker { display: none; }
+.basira-sitmap-layers summary::before { content: '▸'; margin-inline-end: 6px; font-size: 10px; transition: transform 0.15s; }
+.basira-sitmap-layers details[open] > summary::before { transform: rotate(90deg); }
+.basira-sitmap-layers summary:focus-visible { outline: 2px solid #3ee0c8; outline-offset: 1px; }
+.basira-sitmap-layer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 1px; }
+.basira-sitmap-layer .ant-checkbox-wrapper { color: #c9d5d3; font-size: 12px; min-inline-size: 0; }
+.basira-sitmap-layer[data-state='blocked'] .ant-checkbox-wrapper,
+.basira-sitmap-layer[data-state='off'] .ant-checkbox-wrapper { color: #6b7c80; }
+.basira-sitmap-layer[data-state='empty'] .ant-checkbox-wrapper { color: #98adab; }
+.basira-sitmap-layer-note { font-size: 11px; color: #6b7c80; font-variant-numeric: tabular-nums; text-align: end; max-inline-size: 45%; }
+.basira-sitmap-layer[data-state='on'] .basira-sitmap-layer-note { color: #98adab; }
+.basira-sitmap-swatch { display: inline-block; inline-size: 8px; block-size: 8px; border-radius: 50%; margin-inline-end: 6px; }
+.basira-sitmap-count { margin-inline-start: 8px; color: #98adab; font-variant-numeric: tabular-nums; }
+.basira-sitmap-readout {
+  position: absolute; bottom: 8px; left: 10px; z-index: 2;
+  display: flex; gap: 14px; font-size: 12px; color: #c9d5d3; background: rgba(5, 9, 13, 0.82);
+  padding: 2px 10px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.basira-sitmap-warn { color: #f0a33a; display: block; }
+.basira-sitmap-hint { color: #98adab; cursor: help; }
+.basira-sitmap-raw { font-size: 12px; background: var(--basira-code-bg); padding: 8px; max-block-size: 320px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+.basira-sitmap .maplibregl-ctrl-attrib { font-size: 10px; }
+@media (prefers-reduced-motion: reduce) { .basira-sitmap-layers summary::before { transition: none; } }
+:root[data-theme='tactical'] { --basira-ov-line: #16323a; }
+
+/* 情报关联推荐（doc/情报关联推荐设计.md） */
+.basira-cor-groups { display: grid; gap: 12px; }
+.basira-cor-group { border: 1px solid var(--ant-color-border-secondary, #e5e5e5); border-radius: 6px; padding: 10px 12px; }
+.basira-cor-assets { margin: 0 0 8px; padding-inline-start: 18px; display: grid; gap: 2px; }
+.basira-cor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-block-start: 4px; }
+
+/* 跨平台同发现（doc/跨平台同发现设计.md） */
+.basira-event-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.basira-event { padding-block-end: 14px; border-block-end: 1px solid var(--news-border); }
+.basira-event:last-child { border-block-end: 0; }
+.basira-event-title { all: unset; cursor: pointer; font-weight: 600; line-height: 1.4; display: block; margin-block-end: 4px; }
+.basira-event-title:hover { color: var(--news-primary); }
+.basira-event-title:focus-visible, .basira-event-outlets button:focus-visible, .basira-event-reports button:focus-visible { outline: 2px solid var(--news-primary); outline-offset: 2px; }
+.basira-event-outlets { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.basira-event-outlets button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.basira-event-outlet { border-inline-start: 3px solid var(--news-strong); padding-inline-start: 6px; font-weight: 500; }
+.basira-event-first { font-size: 11px; color: var(--news-warn); }
+.basira-event-reports { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.basira-event-reports button { all: unset; cursor: pointer; display: grid; gap: 2px; }
+.basira-event-reports button:hover .basira-news-title { color: var(--news-primary); }
+
+/* 事实检测（doc/事实检测设计.md） */
+.basira-fact-score { font-variant-numeric: tabular-nums; font-weight: 600; }
+.basira-fact-claims { margin: 10px 0 0; padding-inline-start: 18px; display: grid; gap: 10px; }
+.basira-fact-claim { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.basira-fact-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; margin-block-start: 4px; }
+.basira-fact-line > span:first-child { opacity: 0.65; min-width: 3em; }
+.basira-fact-ref { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.basira-fact-ref:hover .basira-event-outlet { color: var(--news-primary); }
+.basira-fact-ref:focus-visible { outline: 2px solid var(--news-primary); outline-offset: 2px; }
+.basira-fact-same { font-size: 11px; opacity: 0.7; }
+
+/* 音频频谱图（doc/音频频谱图设计.md） */
+.basira-spec { display: flex; gap: 6px; margin-block-start: 8px; }
+.basira-spec-axis { position: relative; inline-size: 26px; flex-shrink: 0; block-size: 160px; font-size: 10px; color: var(--basira-text-muted); font-variant-numeric: tabular-nums; }
+.basira-spec-axis span { position: absolute; inset-inline-end: 0; transform: translateY(50%); line-height: 1; }
+.basira-spec-plot { position: relative; flex: 1; block-size: 160px; cursor: crosshair; background: rgb(0, 0, 4); }
+.basira-spec-plot canvas { inline-size: 100%; block-size: 100%; display: block; }
+.basira-spec-tip { position: absolute; pointer-events: none; white-space: nowrap; font-size: 11px; padding: 2px 6px; background: rgba(0, 0, 0, 0.75); color: #fff; font-variant-numeric: tabular-nums; }

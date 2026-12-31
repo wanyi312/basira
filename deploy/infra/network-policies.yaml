@@ -1,0 +1,126 @@
+# 中间件命名空间的网络策略（评审 Z18，部署与运维设计 2.1“数据区：应用区按服务放行”），2026-12-26。
+# 默认拒绝入站；各中间件只放行用到它的服务（按代码中各服务的配置整理）。节点到 Pod 的流量（健康检查）不受限制。
+# Kafka 的策略由 Strimzi 按 kafka.yaml 中监听器的 networkPolicyPeers 生成；CloudNativePG 的 operator 在 cnpg-system。
+# 应用：kubectl apply -f deploy/infra/network-policies.yaml
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: basira-infra-default-deny-ingress, namespace: basira-infra }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+# PostgreSQL（业务库、审计库）：有数据库的服务、迁移任务、服务凭据初始化任务；CloudNativePG operator；指标
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: basira-pg-clients, namespace: basira-infra }
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: cnpg.io/cluster, operator: In, values: [basira-pg, basira-pg-audit] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: basira-app } }
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [basira-iam, basira-biz-api, basira-biz-worker, basira-biz-worker-track, basira-source-api, basira-source-collector,
+                         basira-model-engine, basira-data-api, basira-data-projector, basira-audit, basira-ntf,
+                         basira-migrate-iam, basira-migrate-biz-api, basira-migrate-source-api, basira-migrate-model-engine,
+                         basira-migrate-data-api, basira-migrate-audit, basira-migrate-ntf]
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: basira-app } }
+          podSelector: { matchLabels: { batch.kubernetes.io/job-name: iam-service-clients } }
+      ports: [{ port: 5432 }]
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: cnpg-system } }
+    - from:
+        - podSelector: { matchExpressions: [{ key: cnpg.io/cluster, operator: Exists }] }
+    - from:
+        - podSelector: { matchLabels: { app: basira-prometheus } }
+      ports: [{ port: 9187 }]
+---
+# Redis：所有 Java 服务（会话、限流、缓存、推送总线）
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: basira-redis-clients, namespace: basira-infra }
+spec:
+  podSelector: { matchLabels: { app: basira-redis } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: basira-app } }
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [basira-gateway, basira-iam, basira-biz-api, basira-biz-worker, basira-biz-worker-track, basira-source-api,
+                         basira-source-collector, basira-model-engine, basira-data-api, basira-data-projector, basira-audit, basira-ntf]
+      ports: [{ port: 6379 }]
+---
+# Elasticsearch、Neo4j：只有数据知识服务
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: basira-search-graph-clients, namespace: basira-infra }
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [basira-es, basira-neo4j] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: basira-app } }
+          podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: [basira-data-api, basira-data-projector, basira-migrate-data-api] }
+      ports: [{ port: 9200 }, { port: 7474 }, { port: 7687 }]
+---
+# 对象存储：数据知识服务、审计服务直接读写；其他服务经数据服务签发的预签名地址读取素材（信源校验上传、模型引擎、音频适配取音频，
+# 2026-12-26 收紧时漏了这一类，上传卡在“校验中”，当晚补上）；入口控制器（浏览器直传、下载的 files 地址）；本命名空间的建桶、镜像备份任务
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: basira-s3-clients, namespace: basira-infra }
+spec:
+  podSelector: { matchLabels: { app: basira-s3 } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: basira-app } }
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [basira-data-api, basira-data-projector, basira-audit, basira-source-api, basira-source-collector,
+                         basira-model-engine, basira-biz-api, basira-biz-worker, basira-iam, basira-ntf, basira-audio]
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+      ports: [{ port: 8333 }]
+    - from:
+        - podSelector: {}
+---
+# 病毒扫描：信源服务（上传检查）
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: basira-clamav-clients, namespace: basira-infra }
+spec:
+  podSelector: { matchLabels: { app: basira-clamav } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: basira-app } }
+          podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: [basira-source-api, basira-source-collector] }
+      ports: [{ port: 3310 }]
+---
+# 监控：Alertmanager 只接收 Prometheus 的推送；Prometheus 本身不对外
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: basira-alertmanager-clients, namespace: basira-infra }
+spec:
+  podSelector: { matchLabels: { app: basira-alertmanager } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app: basira-prometheus } }
+      ports: [{ port: 9093 }]

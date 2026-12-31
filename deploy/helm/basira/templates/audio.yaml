@@ -1,0 +1,100 @@
+{{- if .Values.audio.enabled }}
+{{- $a := .Values.audio }}
+{{- $ctx := dict "root" $ "unit" $a "name" "basira-audio" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: basira-audio
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ $a.replicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: basira-audio, app.kubernetes.io/instance: {{ .Release.Name }} }
+  template:
+    metadata:
+      labels: {{- include "basira.labels" $ctx | nindent 8 }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "basira.nodeSelector" $ctx | nindent 6 }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: audio
+          image: "{{ .Values.global.imageRegistry }}/{{ $a.image }}:{{ $a.tag | default .Values.global.tag }}"
+          env:
+            - { name: DENOISE_URL, value: {{ $a.denoise.url | quote }} }
+            - { name: DENOISE_URL_FOR_ENGINE, value: {{ $a.denoise.urlForEngine | quote }} }
+            - { name: ASR_URL, value: {{ $a.asr.url | quote }} }
+            - { name: ASR_PATH, value: {{ $a.asr.path | quote }} }
+            - { name: OCR_URL, value: {{ $a.ocr.url | quote }} }
+            - { name: OCR_PATH, value: {{ $a.ocr.path | quote }} }
+            - { name: OCR_CATEGORY, value: {{ $a.ocr.category | quote }} }
+            - { name: OCR_CONCURRENCY, value: {{ $a.ocr.concurrency | quote }} }
+            - { name: OCR_TIMEOUT_SECONDS, value: {{ $a.ocr.timeoutSeconds | quote }} }
+            - { name: ASR_LANGUAGES, value: {{ $a.asr.languages | quote }} }
+            - { name: DEFAULT_LANGUAGE, value: {{ $a.asr.defaultLanguage | quote }} }
+            - { name: ASR_CONCURRENCY, value: {{ $a.asr.concurrency | quote }} }
+            - { name: SPEAKER_THREADS, value: {{ $a.speaker.threads | quote }} }
+            - { name: SPEAKER_CONCURRENCY, value: {{ $a.speaker.concurrency | quote }} }
+            - { name: CLUSTER_THRESHOLD, value: {{ $a.speaker.clusterThreshold | quote }} }
+            - { name: DIARIZE_DENOISE, value: {{ $a.speaker.denoise | quote }} }
+            - { name: TMPDIR, value: /tmp }
+          ports:
+            - { name: http, containerPort: 8080 }
+          resources: {{- toYaml $a.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        # 解码时的临时文件（单个音频不超过 200 MB）
+        - name: tmp
+          emptyDir: { sizeLimit: 2Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: basira-audio
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: basira-audio, app.kubernetes.io/instance: {{ .Release.Name }} }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+{{- if $a.networkPolicy }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: basira-audio
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: basira-audio, app.kubernetes.io/instance: {{ .Release.Name }} }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: basira-model-engine, app.kubernetes.io/instance: {{ .Release.Name }} }
+      ports:
+        - { port: 8080 }
+{{- end }}
+{{- end }}

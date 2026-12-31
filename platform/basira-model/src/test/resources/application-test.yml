@@ -1,0 +1,25 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+model:
+  kafka-enabled: false
+  scheduler:
+    # 测试中由 JobRunner.drain() 在当前线程驱动
+    enabled: false
+    retry-base: 0s
+    wait-retry: 60s
+  maintenance:
+    cron: "-"
+  capacity:
+    # 积压检查由测试直接调用
+    check-ms: 3600000
+    interactive-wait: 600ms
+basira:
+  iam:
+    client-secret: test-secret
+logging:
+  level:
+    io.zonky: WARN

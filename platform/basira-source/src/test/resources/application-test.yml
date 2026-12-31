@@ -1,0 +1,29 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+source:
+  lease: memory
+  track-sink: memory
+  collector:
+    enabled: false
+    worker-id: test-a
+  egress:
+    proxy: ""
+  upload:
+    sweep-interval: 3600000
+    max-other-bytes: 1048576
+    default-daily-bytes: 3000000
+    clamd-host: ""
+  maintenance:
+    cron: "-"
+  track:
+    flush-interval: 3600000
+basira:
+  iam:
+    client-secret: test-secret
+logging:
+  level:
+    io.zonky: WARN

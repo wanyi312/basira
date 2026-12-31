@@ -1,0 +1,93 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: basira-audit
+  datasource:
+    # 应用账号：对审计记录只有 INSERT、SELECT
+    url: ${AUDIT_DB_URL:jdbc:postgresql://localhost:5432/basira_audit}
+    username: ${AUDIT_DB_USER:basira_audit_app}
+    password: ${AUDIT_DB_PASSWORD:}
+  flyway:
+    enabled: true
+    # 明确写出地址：数据源被 SDK 包装后 Spring Boot 无法从它推导地址（2026-12-16 验证服务器上发现）
+    url: ${AUDIT_DB_URL:jdbc:postgresql://localhost:5432/basira_audit}
+    user: ${AUDIT_DB_OWNER:basira_audit}
+    password: ${AUDIT_DB_OWNER_PASSWORD:}
+    placeholders:
+      app_role: ${AUDIT_DB_USER:basira_audit_app}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      group-id: basira-audit
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      max-poll-records: 200
+    producer:
+      acks: all
+
+basira:
+  service-name: basira-audit
+  iam:
+    base-uri: ${IAM_URI:http://basira-iam:8081}
+    client-secret: ${AUDIT_IAM_CLIENT_SECRET:}
+  security:
+    public-paths:
+      - /actuator/health/**
+      - /actuator/prometheus
+    # 查询类接口只读；告警处理是状态迁移，重复提交返回状态错误
+    idempotency-exempt-paths:
+      - /records:search
+      - /stats
+      - /verifications
+      - /security-alerts/*/ack
+      - /security-alerts/*/close
+
+audit:
+  partitions-ahead: 3
+  # 发送方核对（评审 Z18）：各服务用自己的密钥给审计事件签名，审计服务按 service 字段取密钥校验
+  signature:
+    mode: ${AUDIT_SIGNATURE_MODE:warn}
+    keys-dir: ${AUDIT_PRODUCER_KEYS_DIR:/var/run/secrets/basira/producer-keys}
+  storage-capacity-bytes: ${AUDIT_STORAGE_CAPACITY_BYTES:0}
+  anchor:
+    key-id: ${AUDIT_ANCHOR_KEY_ID:audit-1}
+    # 由密钥管理系统挂载的文件（Ed25519，PKCS#8 / X.509）
+    private-key-file: ${AUDIT_ANCHOR_PRIVATE_KEY_FILE:}
+    public-key-file: ${AUDIT_ANCHOR_PUBLIC_KEY_FILE:}
+  store:
+    endpoint: ${MINIO_ENDPOINT:http://minio:9000}
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT:}
+    access-key: ${MINIO_ACCESS_KEY:}
+    secret-key: ${MINIO_SECRET_KEY:}
+    export-bucket: basira-audit-export
+    anchor-bucket: basira-audit-anchor
+  rules:
+    zone: Asia/Shanghai
+    work-start-hour: 8
+    work-end-hour: 20
+  query:
+    max-days: 31
+    max-page: 200
+    timeout-ms: 10000
+  export:
+    max-rows: 1000000
+    retention: 7d
+    download-ttl: 5m
+
+# 指标（评审 Z58）：/actuator/prometheus 只在集群内由 Prometheus 抓取，网关不转发 /actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

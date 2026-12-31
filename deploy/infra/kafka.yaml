@@ -1,0 +1,197 @@
+# Kafka（Strimzi 0.48，KRaft 模式，没有 ZooKeeper）。单节点验证环境：1 个节点同时担任 controller 和 broker，副本数 1。
+# 正式环境：3 个节点，副本数 3、min.insync.replicas 2，监听器开 TLS（服务的 KAFKA_BOOTSTRAP 改为 9093 并配置信任库）。
+# 服务连接：KAFKA_BOOTSTRAP=basira-kafka-kafka-bootstrap.basira-infra:9094，每个服务一个 SCRAM 账号（kafka-users.yaml），
+# 按账号授权（ACL）。明文无认证的 9092 监听器已删除（评审 Z18，2026-12-26）；9094 只放行应用命名空间中的 Java 服务
+# （Strimzi 按 networkPolicyPeers 生成网络策略）。
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: dual
+  namespace: basira-infra
+  labels: { strimzi.io/cluster: basira-kafka }
+spec:
+  replicas: 1
+  roles: [controller, broker]
+  storage:
+    type: jbod
+    volumes:
+      - { id: 0, type: persistent-claim, size: 100Gi, deleteClaim: false, kraftMetadata: shared }
+  resources:
+    requests: { cpu: "1", memory: 4Gi }
+    limits: { cpu: "4", memory: 6Gi }
+  jvmOptions: { "-Xms": 2g, "-Xmx": 2g }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: basira-kafka
+  namespace: basira-infra
+  annotations:
+    strimzi.io/node-pools: enabled
+    strimzi.io/kraft: enabled
+spec:
+  kafka:
+    version: 4.1.0
+    listeners:
+      # 每个服务独立账号（2026-12-17）。正式环境改为 tls: true（SASL_SSL）
+      - name: scram
+        port: 9094
+        type: internal
+        tls: false
+        authentication: { type: scram-sha-512 }
+        networkPolicyPeers:
+          - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: basira-app } }
+            podSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values: [basira-gateway, basira-iam, basira-biz-api, basira-biz-worker, basira-biz-worker-track, basira-source-api,
+                           basira-source-collector, basira-model-engine, basira-data-api, basira-data-projector, basira-audit, basira-ntf]
+    authorization:
+      type: simple
+    config:
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      # 主题都在下面声明；关闭自动创建，写错主题名时立即报错而不是悄悄建一个新主题
+      auto.create.topics.enable: false
+  entityOperator:
+    topicOperator: {}
+    userOperator: {}
+---
+# 主题。分区数决定同一主题的消费并发；审计按分区维护哈希链（审计设计），分区数确定后不要再改。
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: audit.events, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 1209600000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: audit.alerts, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 3, replicas: 1, config: { retention.ms: 604800000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: iam.events, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 3, replicas: 1, config: { retention.ms: 604800000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: biz.events, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 604800000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: data.events, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 604800000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: source.events, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 604800000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: model.events, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 604800000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: task.events, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 3, replicas: 1, config: { retention.ms: 604800000 } }
+---
+# 外部工作节点的作业步骤（模型引擎投递，工作节点按能力订阅；结果经 HTTP 回传，租约过期后重新投递，所以只需短期保留）
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: me.work.asr, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 86400000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: me.work.translate, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 86400000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: me.work.extract.entity, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 86400000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: me.work.extract.relation, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 86400000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: me.work.embed, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 86400000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: me.work.summarize, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 86400000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: me.work.diarize, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 86400000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: me.work.voiceprint.extract, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 86400000 } }
+---
+# 航迹点批次量大、只需要短期保留（数据服务和业务服务的航迹消费者落库后即可丢弃）
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: source.track.batch, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 12, replicas: 1, config: { retention.ms: 172800000 } }
+---
+# 死信主题：消费失败（重试用尽）的消息由 Spring Kafka 转到 <主题>-dlt，且保持原来的分区号，所以分区数必须与原主题相同。
+# 自动建主题已关闭，必须在这里声明（2026-12-16 验证服务器上发现缺少时死信无法写入）。保留 30 天供排查。
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: audit.events-dlt, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 2592000000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: audit.alerts-dlt, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 3, replicas: 1, config: { retention.ms: 2592000000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: iam.events-dlt, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 3, replicas: 1, config: { retention.ms: 2592000000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: biz.events-dlt, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 2592000000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: data.events-dlt, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 2592000000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: source.events-dlt, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 2592000000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: model.events-dlt, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 6, replicas: 1, config: { retention.ms: 2592000000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: task.events-dlt, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 3, replicas: 1, config: { retention.ms: 2592000000 } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: { name: source.track.batch-dlt, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec: { partitions: 12, replicas: 1, config: { retention.ms: 2592000000 } }

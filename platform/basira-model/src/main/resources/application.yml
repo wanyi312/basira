@@ -1,0 +1,101 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: basira-model
+  datasource:
+    # 应用账号：非表所有者、无 BYPASSRLS，行级安全对它生效
+    url: ${MODEL_DB_URL:jdbc:postgresql://localhost:5432/basira_model}
+    username: ${MODEL_DB_USER:basira_model_app}
+    password: ${MODEL_DB_PASSWORD:}
+  flyway:
+    enabled: true
+    # 明确写出地址：数据源被 SDK 包装后 Spring Boot 无法从它推导地址（2026-12-16 验证服务器上发现）
+    url: ${MODEL_DB_URL:jdbc:postgresql://localhost:5432/basira_model}
+    user: ${MODEL_DB_OWNER:basira_model}
+    password: ${MODEL_DB_OWNER_PASSWORD:}
+    placeholders:
+      app_role: ${MODEL_DB_USER:basira_model_app}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      group-id: basira-model
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    producer:
+      acks: all
+
+basira:
+  service-name: basira-model
+  iam:
+    base-uri: ${IAM_URI:http://basira-iam:8081}
+    client-secret: ${MODEL_IAM_CLIENT_SECRET:}
+  security:
+    public-paths:
+      - /actuator/health/**
+      - /actuator/prometheus
+    # 同步能力只读不写；作业的继续、取消本身幂等（状态迁移）；问答、起草每次请求都是新的一轮（流式响应不能重放）
+    idempotency-exempt-paths:
+      - /v1/copilot
+      - /v1/draft
+      - /v1/brief
+      - /v1/translate
+      - /v1/embed
+      - /v1/summarize
+      - /v1/fact-check
+      - /jobs/*/resume
+      - /jobs/*/cancel
+      # 工作节点心跳和结果：由执行令牌保证只生效一次，心跳每次都要返回最新状态，不能缓存
+      - /internal/worker/**
+
+model:
+  data-uri: ${DATA_URI:http://basira-data:8087}
+  biz-uri: ${BIZ_URI:http://basira-biz:8082}
+  classification-levels: [UNCLASSIFIED, INTERNAL, CONFIDENTIAL, SECRET]
+  translate-target: zh
+  # 处理流水线的翻译目标语言（与原文相同的跳过），第一个可用的为主译文
+  translate-targets: [zh, en, ar]
+  # 提供方凭据（API Key）由密钥管理系统挂载，文件名即 credential_ref
+  credentials-dir: ${MODEL_CREDENTIALS_DIR:/var/run/secrets/basira/models}
+  # 外部提供方经统一出口代理（host:port），只放行登记的地址
+  egress-proxy: ${MODEL_EGRESS_PROXY:}
+  scheduler:
+    tick-ms: 1000
+    batch: 32
+    threads: 16
+    max-attempts: 3
+    retry-base: 10s
+    wait-retry: 60s
+    queue-allowance: 30s
+  quota:
+    default-concurrency: 8
+    default-daily-limit: 10000000
+  voiceprint:
+    # 声纹向量加密密钥（Base64，32 字节），由密钥管理系统注入；为空时不能登记声纹
+    key: ${MODEL_VOICEPRINT_KEY:}
+    threshold: 0.7
+    top-k: 5
+    min-enroll-ms: 5000
+    min-search-ms: 3000
+  breaker:
+    window: 20
+    failure-rate: 0.5
+    consecutive-failures: 5
+    open-for: 30s
+
+# 指标（评审 Z58）：/actuator/prometheus 只在集群内由 Prometheus 抓取，网关不转发 /actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

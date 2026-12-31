@@ -1,0 +1,29 @@
+# 账号权限服务自己的权限点。preset 为预置角色：平台角色直接授予，组织角色写入角色模板。
+permissions:
+  - {code: "iam.org:create",            name: 开通组织,         scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SYS_ADMIN]}
+  - {code: "iam.org:read",              name: 查看组织,         scope: PLATFORM, org_grantable: false, sensitive: false, preset: [SYS_ADMIN, SEC_ADMIN, SEC_AUDITOR]}
+  - {code: "iam.org:disable",           name: 停用组织,         scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SYS_ADMIN]}
+  - {code: "iam.account:create",        name: 创建账号,         scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SYS_ADMIN]}
+  - {code: "iam.account:read",          name: 查看账号,         scope: PLATFORM, org_grantable: false, sensitive: false, preset: [SYS_ADMIN, SEC_ADMIN, SEC_AUDITOR]}
+  - {code: "iam.account:disable",       name: 停用账号,         scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SYS_ADMIN]}
+  - {code: "iam.account:unlock",        name: 解锁账号,         scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_ADMIN]}
+  - {code: "iam.role:grant-platform",   name: 授予平台角色、组织管理员和公共数据管理员, scope: PLATFORM, org_grantable: false, sensitive: true, preset: [SEC_ADMIN]}
+  - {code: "iam.role-template:manage",  name: 维护角色模板,     scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_ADMIN]}
+  - {code: "iam.policy:manage",         name: 维护安全策略,     scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_ADMIN]}
+  - {code: "iam.session:revoke",        name: 强制下线,         scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_ADMIN]}
+  - {code: "iam.session:revoke-all",    name: 吊销全部会话,     scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_ADMIN]}
+  - {code: "iam.account:contact",       name: 维护账号联系方式, scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SYS_ADMIN]}
+  - {code: "iam.service-client:manage", name: 维护服务凭据,     scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SYS_ADMIN]}
+  - {code: "iam.service-client:grant",  name: 设置服务凭据的权限点, scope: PLATFORM, org_grantable: false, sensitive: true, preset: [SEC_ADMIN]}
+  - {code: "iam.mfa:reset-admin",       name: 重置管理员双因素, scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_ADMIN]}
+  - {code: "iam.mfa:reset-confirm",     name: 确认管理员凭据重置, scope: PLATFORM, org_grantable: false, sensitive: true, preset: [SYS_ADMIN, SEC_AUDITOR]}
+  - {code: "iam.delegation:request",    name: 申请代管访问,     scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SYS_ADMIN]}
+  - {code: "iam.delegation:review",     name: 审核代管访问,     scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_ADMIN]}
+  - {code: "iam.org-account:create",    name: 创建本组织账号,   scope: ORG, org_grantable: false, sensitive: true,  preset: [ORG_ADMIN]}
+  - {code: "iam.org-account:read",      name: 查看本组织账号,   scope: ORG, org_grantable: false, sensitive: false, preset: [ORG_ADMIN]}
+  - {code: "iam.org-account:disable",   name: 停用本组织账号,   scope: ORG, org_grantable: false, sensitive: true,  preset: [ORG_ADMIN]}
+  - {code: "iam.org-account:reset",     name: 重置本组织账号密码和双因素, scope: ORG, org_grantable: false, sensitive: true, preset: [ORG_ADMIN]}
+  - {code: "iam.org-role:manage",       name: 维护本组织角色,   scope: ORG, org_grantable: false, sensitive: true,  preset: [ORG_ADMIN]}
+  - {code: "iam.org-setting:manage",    name: 维护本组织设置,   scope: ORG, org_grantable: false, sensitive: true,  preset: [ORG_ADMIN]}
+  - {code: "iam.org-role:grant",        name: 本组织授权,       scope: ORG, org_grantable: false, sensitive: true,  preset: [ORG_ADMIN]}
+  - {code: "iam.delegation:approve",    name: 同意代管访问,     scope: ORG, org_grantable: false, sensitive: true,  preset: [ORG_ADMIN]}

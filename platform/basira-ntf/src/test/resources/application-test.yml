@@ -1,0 +1,20 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+ntf:
+  bus: memory
+  ops-alert-token: test-ops-token
+  kafka-enabled: false
+  reconcile:
+    cron: "-"
+  maintenance:
+    cron: "-"
+basira:
+  iam:
+    client-secret: test-secret
+logging:
+  level:
+    io.zonky: WARN

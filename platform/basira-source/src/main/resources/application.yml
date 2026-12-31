@@ -1,0 +1,139 @@
+server:
+  port: 8086
+
+spring:
+  application:
+    name: basira-source
+  datasource:
+    # 应用账号：非表所有者、无 BYPASSRLS，行级安全对它生效
+    url: ${SOURCE_DB_URL:jdbc:postgresql://localhost:5432/basira_source}
+    username: ${SOURCE_DB_USER:basira_source_app}
+    password: ${SOURCE_DB_PASSWORD:}
+  flyway:
+    enabled: true
+    # 明确写出地址：数据源被 SDK 包装后 Spring Boot 无法从它推导地址（2026-12-16 验证服务器上发现）
+    url: ${SOURCE_DB_URL:jdbc:postgresql://localhost:5432/basira_source}
+    user: ${SOURCE_DB_OWNER:basira_source}
+    password: ${SOURCE_DB_OWNER_PASSWORD:}
+    placeholders:
+      app_role: ${SOURCE_DB_USER:basira_source_app}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      acks: all
+      # 航迹批次按 track_key 分区；压缩减少带宽
+      compression-type: lz4
+      linger-ms: 20
+
+basira:
+  service-name: basira-source
+  iam:
+    base-uri: ${IAM_URI:http://basira-iam:8081}
+    client-secret: ${SOURCE_IAM_CLIENT_SECRET:}
+  security:
+    public-paths:
+      - /actuator/health/**
+      - /actuator/prometheus
+    idempotency-exempt-paths:
+      # 完成上传重复调用返回当前状态；探测、立即采集本身幂等
+      - /uploads/*/complete
+      - /admin/sources/*/probe
+      - /admin/sources/*/run
+
+source:
+  data-uri: ${DATA_URI:http://basira-data:8087}
+  lease: redis
+  track-sink: kafka
+  classification-levels: [UNCLASSIFIED, INTERNAL, CONFIDENTIAL, SECRET]
+  fingerprint-retention: 30d
+  run-retention: 30d
+  collector:
+    # source-api 部署单元设为 false，source-collector 设为 true
+    enabled: ${SOURCE_COLLECTOR_ENABLED:true}
+    worker-id: ${HOSTNAME:}
+  egress:
+    # 出口代理（Squid），所有外网请求经过它；放行列表由信源配置生成（《部署与运维设计》）
+    proxy: ${EGRESS_PROXY:}
+    credentials-dir: /var/run/secrets/basira/sources
+  situation:
+    # 公开态势图层聚合服务（Shadowbroker 后端，集群内），空表示不提供态势图层
+    feed-url: ${SITUATION_FEED_URL:}
+    feed-admin-key: ${SITUATION_FEED_ADMIN_KEY:}
+    # 在聚合服务上开启的图层。不开：摄像头（加载外部图片）、Meshtastic/APRS（需加入公共网络）、预测市场等
+    feed-layers:
+      flights: true
+      private: true
+      jets: true
+      military: true
+      tracked: true
+      gps_jamming: true
+      ships_military: true
+      ships_cargo: true
+      ships_civilian: true
+      ships_passenger: true
+      ships_tracked_yachts: true
+      satellites: true
+      earthquakes: true
+      global_incidents: true
+      military_bases: true
+      kiwisdr: true
+      satnogs: true
+      ukraine_alerts: true
+      weather_alerts: true
+      volcanoes: true
+      internet_outages: true
+      firms: true
+      datacenters: true
+      power_plants: true
+      correlations: true
+      contradictions: true
+      telegram_osint: true
+      ukraine_frontline: false
+      ai_intel: false
+      sar: false
+      scanners: false
+      cctv: false
+      sigint_meshtastic: false
+      sigint_aprs: false
+      # 以下为纯数据图层（不加载外部图片、不加入公共网络），与演示系统的 48 个图层对应
+      psk_reporter: true
+      tinygs: true
+      viirs_nightlights: true
+      trains: true
+      air_quality: true
+      uap_sightings: true
+      wastewater: true
+      crowdthreat: true
+      fishing_activity: true
+      road_corridor_trends: true
+      malware_c2: true
+      cyber_threats: true
+      scm_suppliers: true
+      gt_risk: true
+    # 栅格底图和字体（经出口代理），空表示不提供底图
+    tile-url: ${SITUATION_TILE_URL:}
+    tile-key: ${SITUATION_TILE_KEY:}
+    glyph-url: ${SITUATION_GLYPH_URL:}
+    attribution: ${SITUATION_ATTRIBUTION:}
+  upload:
+    default-daily-bytes: 21474836480
+    default-max-classification: INTERNAL
+    ffprobe: ffprobe
+    clamd-host: ${CLAMD_HOST:clamav}
+    clamd-port: 3310
+
+# 指标（评审 Z58）：/actuator/prometheus 只在集群内由 Prometheus 抓取，网关不转发 /actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

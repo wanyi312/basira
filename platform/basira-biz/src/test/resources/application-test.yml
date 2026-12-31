@@ -1,0 +1,19 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+biz:
+  kafka-enabled: false
+  # 定时任务在测试中手动调用
+  outbound-interval: 3600000
+  reminder-interval: 3600000
+  aggregate-timeout: 1s
+  watch-refresh: 0s
+basira:
+  iam:
+    client-secret: test-secret
+logging:
+  level:
+    io.zonky: WARN

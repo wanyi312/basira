@@ -1,0 +1,213 @@
+{
+  "action": {
+    "cancel": "إلغاء",
+    "confirm": "تأكيد",
+    "delete": "حذف",
+    "edit": "تعديل",
+    "failed": "فشلت العملية",
+    "reason": "السبب",
+    "reasonRequired": "يرجى إدخال السبب",
+    "retry": "إعادة المحاولة",
+    "save": "حفظ"
+  },
+  "classification": {
+    "CONFIDENTIAL": "سري",
+    "INTERNAL": "داخلي",
+    "SECRET": "سري للغاية",
+    "UNCLASSIFIED": "غير مصنَّف"
+  },
+  "conflict": {
+    "body": "قام شخص آخر بحفظ نسخة جديدة أثناء تحريرك. لم تُحفظ تغييراتك ولن تستبدل تغييراته.",
+    "hint": "تم تعديل المحتوى من قبل شخص آخر. حدّث الصفحة لعرض أحدث نسخة ثم أعد المحاولة.",
+    "keepEditing": "متابعة التحرير (دون حفظ)",
+    "mine": "نسختي",
+    "theirs": "أحدث نسخة (الإصدار {version})",
+    "title": "تم تعديل المحتوى من قبل شخص آخر",
+    "viewLatest": "عرض الأحدث (تجاهل تغييراتي)"
+  },
+  "delegation": {
+    "banner": "وصول مفوَّض · {org} · {mode} · متبقٍ {minutes} دقيقة",
+    "close": "إغلاق علامة التبويب",
+    "end": "إنهاء التفويض",
+    "endedTitle": "انتهت جلسة الوصول المفوَّض",
+    "readOnly": "للقراءة فقط",
+    "readWrite": "قراءة وكتابة",
+    "reenter": "الدخول مجددًا"
+  },
+  "done": "تم",
+  "field": {
+    "classification": "التصنيف",
+    "createdAt": "تاريخ الإنشاء",
+    "description": "الوصف",
+    "name": "الاسم",
+    "org": "المنظمة",
+    "status": "الحالة",
+    "tier": "المستوى",
+    "title": "العنوان",
+    "type": "النوع",
+    "updatedAt": "تاريخ التحديث",
+    "version": "الإصدار"
+  },
+  "form": {
+    "badJson": "صيغة JSON غير صحيحة",
+    "required": "مطلوب"
+  },
+  "idle": {
+    "body": "لم تقم بأي نشاط منذ مدة. سيتم تسجيل خروجك خلال {seconds} ثانية.",
+    "keep": "البقاء متصلاً",
+    "title": "سيتم تسجيل الخروج قريباً"
+  },
+  "loadFailed": "فشل التحميل",
+  "machine": {
+    "external": "نموذج خارجي",
+    "generated": "مُولَّد آلياً"
+  },
+  "nav": {
+    "logout": "تسجيل الخروج",
+    "settings": "الإعدادات",
+    "skipToMain": "انتقل إلى المحتوى الرئيسي"
+  },
+  "no": "لا",
+  "object": {
+    "alert": "تنبيه",
+    "assessment": "تقييم",
+    "asset": "مادة",
+    "entity": "كيان",
+    "relation": "علاقة",
+    "report": "تقرير"
+  },
+  "page": {
+    "forbidden": "ليس لديك صلاحية لعرض هذه الصفحة",
+    "home": "العودة إلى الرئيسية",
+    "notFound": "الصفحة غير موجودة",
+    "forbiddenNext": "لاستخدامها، اطلب من مسؤول مؤسستك إسناد الدور المناسب إليك"
+  },
+  "partial": {
+    "part": {
+      "watched_entities": "الكيانات المتابَعة"
+    },
+    "title": "تعذر تحميل بعض المحتوى"
+  },
+  "saved": "تم الحفظ",
+  "severity": {
+    "critical": "حرج",
+    "high": "مرتفع",
+    "low": "منخفض",
+    "medium": "متوسط"
+  },
+  "status": {
+    "ACCEPTED": "مقبول",
+    "ACKED": "تم الإقرار",
+    "ACKNOWLEDGED": "تم الاستلام",
+    "ACTIVE": "نشط",
+    "ALL": "الكل",
+    "APPROVED": "تمت الموافقة",
+    "ARCHIVED": "مؤرشف",
+    "CANARY": "تجريبي",
+    "CANCELLED": "ملغى",
+    "CHANGED": "تغيَّر",
+    "CLOSED": "مغلق",
+    "CONFIRMED": "مؤكَّد",
+    "DELIVERED": "تم التسليم",
+    "DENIED": "مرفوض",
+    "DISABLED": "معطَّل",
+    "DISCARDED": "تم التخلص منها",
+    "DISMISSED": "مرفوض",
+    "DONE": "تم",
+    "DRAFT": "مسودة",
+    "ENABLED": "مفعَّل",
+    "ESCALATED": "تم التصعيد",
+    "EXPIRED": "منتهي الصلاحية",
+    "FAILED": "فشل",
+    "FAILURE": "فشل",
+    "FALSE_POSITIVE": "إنذار كاذب",
+    "HALF_OPEN": "نصف مفتوح",
+    "HANDLED": "تمت المعالجة",
+    "IGNORED": "تم التجاهل",
+    "INVESTIGATING": "قيد التحقيق",
+    "IN_REVIEW": "قيد المراجعة",
+    "LOCKED": "مقفل",
+    "NEW": "جديد",
+    "OPEN": "مفتوح",
+    "PENDING": "معلَّق",
+    "PENDING_APPROVAL": "بانتظار الموافقة",
+    "PENDING_ORG": "بانتظار المؤسسة",
+    "PENDING_SECURITY": "بانتظار مراجعة الأمن",
+    "PUBLIC": "عام",
+    "PUBLISHED": "منشور",
+    "QUEUED": "في الانتظار",
+    "READ": "مقروء",
+    "REJECTED": "مرفوض",
+    "REOPENED": "أُعيد فتحه",
+    "REPLAYED": "أعيدت معالجتها",
+    "REPLAYING": "قيد إعادة المعالجة",
+    "REQUESTED": "مطلوب",
+    "RESOLVED": "تم الحل",
+    "RETIRED": "متقاعد",
+    "REVOKED": "ملغى",
+    "RUNNING": "قيد التنفيذ",
+    "SUCCEEDED": "ناجح",
+    "SUCCESS": "نجاح",
+    "UPLOADING": "جارٍ الرفع",
+    "VALIDATING": "قيد التحقق",
+    "WITHDRAWN": "مسحوب",
+    "active": "نشط",
+    "analyst_confirmed": "أكده المحلل",
+    "approve": "موافقة",
+    "degraded": "متدهور",
+    "denied": "مرفوض",
+    "dormant": "خامل",
+    "down": "متوقف",
+    "expired": "منتهي",
+    "merged": "مدمج",
+    "ok": "سليم",
+    "pending_confirmation": "بانتظار تأكيد المحلل",
+    "reject": "رفض",
+    "revoked": "ملغى",
+    "superseded": "تم استبداله",
+    "system_discovered": "اكتشفه النظام",
+    "verified": "تم التحقق",
+    "ONLINE": "متصل",
+    "DELAYED": "متأخر",
+    "DEGRADED": "متراجع",
+    "OFFLINE": "غير متصل",
+    "MAINTENANCE": "قيد الصيانة",
+    "UNKNOWN": "غير معروف",
+    "STORED": "في قائمة الانتظار",
+    "PROCESSING": "قيد المعالجة",
+    "PROCESSED": "تمت المعالجة"
+  },
+  "strength": {
+    "mid": "متوسط",
+    "strong": "قوي",
+    "weak": "ضعيف"
+  },
+  "submittedForApproval": "أُرسل للموافقة",
+  "task": {
+    "CANCELLED": "أُلغي",
+    "FAILED": "فشل",
+    "PARTIAL": "اكتمل جزئياً",
+    "QUEUED": "في الانتظار",
+    "RUNNING": "قيد التنفيذ",
+    "SUCCEEDED": "اكتمل",
+    "polling": "التحديثات المباشرة غير متاحة؛ يتم التحديث كل 5 ثوانٍ"
+  },
+  "tier": {
+    "candidate": "مرشَّح",
+    "curated": "مُصحَّح",
+    "public": "عام · مستخرج آلياً · غير مُراجَع",
+    "trusted": "مؤكَّد"
+  },
+  "truncated": "النتائج كثيرة وتم اقتطاعها. يرجى تضييق نطاق البحث.",
+  "yes": "نعم",
+  "graph": {
+    "view": "عرض المخطط",
+    "view3d": "ثلاثي الأبعاد",
+    "view2d": "ثنائي الأبعاد",
+    "hop": "{n} قفزة",
+    "zoomIn": "تكبير",
+    "zoomOut": "تصغير",
+    "resetView": "إعادة ضبط العرض",
+    "hint": "اسحب للتدوير · مرّر للتكبير · انقر مرتين للتوسيع"
+  }
+}

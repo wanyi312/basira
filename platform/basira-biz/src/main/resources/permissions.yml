@@ -1,0 +1,32 @@
+# 业务服务的权限点（《业务服务详细设计》第 10 章）。
+permissions:
+  - {code: "biz.workbench:read",             name: 使用分析工作台（态势、图谱、素材、检索）, scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.graph:edit",                 name: 手工新增修改候选关系、采纳公共关系,     scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.speaker:confirm",            name: 确认、撤销录音说话人的身份,             scope: ORG, org_grantable: true, sensitive: true,  preset: [REVIEWER]}
+  - {code: "biz.transcript:edit",            name: 修改音频转写（文字、说话人）并重新处理,  scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.asset:archive",              name: 归档、恢复本组织的素材（文档、录音等）,  scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.asset:correct",              name: 纠正本组织素材的密级、语种（降密需要审批）, scope: ORG, org_grantable: true, sensitive: true, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.merge:submit",               name: 处理合并建议,                         scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.alert:handle",               name: 处置告警（认领、调查、升级、关闭）,     scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.alert:close-critical",       name: 关闭严重告警、接手升级的告警,          scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER]}
+  - {code: "biz.alert-rule:edit",            name: 编辑告警规则,                         scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER]}
+  - {code: "biz.alert-rule:submit",          name: 提交告警规则发布,                     scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER]}
+  - {code: "biz.corroboration-ruleset:edit", name: 编辑印证规则集,                       scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER]}
+  - {code: "biz.fusion-session:edit",       name: 新建、修改融合研判会话,                 scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.assessment:edit",            name: 编写研判结论,                         scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.assessment:submit",          name: 提交研判结论、关系确认审批,            scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.report:edit",                name: 起草报告,                             scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.report:submit",              name: 提交、签发、归档报告,                  scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.report:revoke",              name: 撤销已签发的报告,                     scope: ORG, org_grantable: true, sensitive: true,  preset: [REVIEWER]}
+  - {code: "biz.report:cross-org-submit",    name: 发起报告跨组织交付,                   scope: ORG, org_grantable: true, sensitive: true,  preset: [REVIEWER]}
+  - {code: "biz.report:export",              name: 导出报告文件,                         scope: ORG, org_grantable: true, sensitive: true,  preset: []}
+  - {code: "biz.watchlist:edit",             name: 维护关注范围,                         scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER]}
+  - {code: "biz.approval:act",               name: 处理审批任务,                         scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, ORG_ADMIN, PUBLIC_CURATOR]}
+  - {code: "biz.process:manage",             name: 配置本组织的审批流程,                  scope: ORG, org_grantable: true, sensitive: true,  preset: [ORG_ADMIN]}
+  - {code: "biz.process-template:manage",    name: 维护平台审批流程模板,                  scope: PLATFORM, org_grantable: false, sensitive: true, preset: [SYS_ADMIN]}
+  - {code: "biz.report-template:manage",     name: 维护报告模板,                         scope: ORG, org_grantable: true, sensitive: false, preset: [ORG_ADMIN]}
+  - {code: "biz.public-graph:read",          name: 浏览公共图谱,                         scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER, PUBLIC_CURATOR]}
+  - {code: "biz.public-graph:report-issue",  name: 提交公共对象错误报告,                  scope: ORG, org_grantable: true, sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "biz.public-graph:curate",        name: 修正公共图谱、处理错误报告,            scope: ORG, org_grantable: false, sensitive: true, preset: [PUBLIC_CURATOR]}
+  - {code: "biz.ontology:manage",            name: 维护本体,                             scope: ORG, org_grantable: false, sensitive: true, preset: [PUBLIC_CURATOR]}
+  - {code: "biz.dead-letter:manage", name: 查看、重放、丢弃业务服务的死信, scope: PLATFORM, org_grantable: false, sensitive: true, preset: [SYS_ADMIN]}

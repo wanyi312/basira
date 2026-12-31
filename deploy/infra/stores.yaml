@@ -1,0 +1,170 @@
+# Redis、Elasticsearch、Neo4j、ClamAV。单节点验证环境用 StatefulSet / Deployment 直接部署；
+# 正式环境按部署与运维设计改用 ECK（Elasticsearch）和多副本。密码来自 gen-secrets.sh 生成的 Secret。
+#
+# 服务连接：
+#   REDIS_HOST=basira-redis.basira-infra  REDIS_PORT=6379  REDIS_PASSWORD=<redis-auth.password>
+#   ES_URI=http://basira-es.basira-infra:9200   ES_CREDENTIALS_FILE ← es-auth.credentials（elastic:<密码>）
+#   NEO4J_URI=http://basira-neo4j.basira-infra:7474   NEO4J_CREDENTIALS_FILE ← neo4j-auth.credentials
+#   CLAMD_HOST=basira-clamav.basira-infra（3310）
+# ---------------- Redis ----------------
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: basira-redis, namespace: basira-infra }
+spec:
+  serviceName: basira-redis
+  replicas: 1
+  selector: { matchLabels: { app: basira-redis } }
+  template:
+    metadata: { labels: { app: basira-redis } }
+    spec:
+      securityContext: { runAsUser: 999, runAsGroup: 999, fsGroup: 999 }
+      containers:
+        - name: redis
+          image: docker.io/library/redis:7.4-alpine
+          args: ["--requirepass", "$(REDIS_PASSWORD)", "--appendonly", "yes", "--maxmemory", "2gb", "--maxmemory-policy", "noeviction"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: redis-auth, key: password } }
+          ports: [{ containerPort: 6379, name: redis }]
+          readinessProbe:
+            exec: { command: ["sh", "-c", "redis-cli -a \"$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"] }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { cpu: "2", memory: 3Gi }
+          volumeMounts: [{ name: data, mountPath: /data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 10Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: basira-redis, namespace: basira-infra }
+spec:
+  selector: { app: basira-redis }
+  ports: [{ port: 6379, targetPort: redis, name: redis }]
+# ---------------- Elasticsearch ----------------
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: basira-es, namespace: basira-infra }
+spec:
+  serviceName: basira-es
+  replicas: 1
+  selector: { matchLabels: { app: basira-es } }
+  template:
+    metadata: { labels: { app: basira-es } }
+    spec:
+      securityContext: { fsGroup: 1000 }
+      containers:
+        - name: es
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.19.3
+          env:
+            - { name: discovery.type, value: single-node }
+            - { name: cluster.name, value: basira }
+            - { name: ES_JAVA_OPTS, value: "-Xms4g -Xmx4g" }
+            # 开启认证；集群内走 HTTP（验证环境），正式环境开启 HTTP TLS
+            - { name: xpack.security.enabled, value: "true" }
+            - { name: xpack.security.http.ssl.enabled, value: "false" }
+            - { name: xpack.security.transport.ssl.enabled, value: "false" }
+            - { name: xpack.ml.enabled, value: "false" }
+            # 不使用 mmap，避免要求宿主机 vm.max_map_count ≥ 262144（共用服务器，不改内核参数）
+            - { name: node.store.allow_mmap, value: "false" }
+            - name: ELASTIC_PASSWORD
+              valueFrom: { secretKeyRef: { name: es-auth, key: ELASTIC_PASSWORD } }
+          ports: [{ containerPort: 9200, name: http }]
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "curl -sf -u elastic:$ELASTIC_PASSWORD 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s' >/dev/null"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: "1", memory: 6Gi }
+            limits: { cpu: "4", memory: 8Gi }
+          volumeMounts: [{ name: data, mountPath: /usr/share/elasticsearch/data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 100Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: basira-es, namespace: basira-infra }
+spec:
+  selector: { app: basira-es }
+  ports: [{ port: 9200, targetPort: http, name: http }]
+# ---------------- Neo4j ----------------
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: basira-neo4j, namespace: basira-infra }
+spec:
+  serviceName: basira-neo4j
+  replicas: 1
+  selector: { matchLabels: { app: basira-neo4j } }
+  template:
+    metadata: { labels: { app: basira-neo4j } }
+    spec:
+      securityContext: { runAsUser: 7474, runAsGroup: 7474, fsGroup: 7474 }
+      containers:
+        - name: neo4j
+          image: docker.io/library/neo4j:5.26-community
+          env:
+            - name: NEO4J_AUTH
+              valueFrom: { secretKeyRef: { name: neo4j-auth, key: NEO4J_AUTH } }
+            - { name: NEO4J_server_memory_heap_initial__size, value: 2g }
+            - { name: NEO4J_server_memory_heap_max__size, value: 2g }
+            - { name: NEO4J_server_memory_pagecache_size, value: 2g }
+            # 数据服务只用 HTTP 接口（7474）；不需要浏览器插件
+            - { name: NEO4J_server_bolt_enabled, value: "true" }
+          ports:
+            - { containerPort: 7474, name: http }
+            - { containerPort: 7687, name: bolt }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 500m, memory: 4Gi }
+            limits: { cpu: "4", memory: 6Gi }
+          volumeMounts: [{ name: data, mountPath: /data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 50Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: basira-neo4j, namespace: basira-infra }
+spec:
+  selector: { app: basira-neo4j }
+  ports:
+    - { port: 7474, targetPort: http, name: http }
+    - { port: 7687, targetPort: bolt, name: bolt }
+# ---------------- ClamAV ----------------
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: basira-clamav, namespace: basira-infra }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: basira-clamav } }
+  template:
+    metadata: { labels: { app: basira-clamav } }
+    spec:
+      containers:
+        - name: clamav
+          # clamav/clamav 只有 amd64；-debian 版本有 arm64
+          image: docker.io/clamav/clamav-debian:1.4
+          ports: [{ containerPort: 3310, name: clamd }]
+          readinessProbe:
+            tcpSocket: { port: clamd }
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 500m, memory: 2Gi }
+            limits: { cpu: "2", memory: 4Gi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: basira-clamav, namespace: basira-infra }
+spec:
+  selector: { app: basira-clamav }
+  ports: [{ port: 3310, targetPort: clamd, name: clamd }]

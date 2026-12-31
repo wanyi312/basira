@@ -1,0 +1,127 @@
+# PostgreSQL（CloudNativePG 1.27）。部署与运维设计 2.x：业务库一个集群（pg-data + pg-core 在最小规模下合用），审计单独一个集群。
+# 镜像是 deploy/images/postgres（PostgreSQL 16 + PostGIS + pgvector + h3）。账号密码由 gen-secrets.sh 生成。
+# 单节点验证环境：每个集群 1 个实例；正式环境改 instances: 3。
+# 备份（评审 Z12）：WAL 持续归档（最长 5 分钟一段）+ 每晚基础备份（backup.yaml 的 ScheduledBackup），写入对象存储桶 basira-backup，保留 14 天。
+# 账号在 Secret s3-backup（backup-setup.sh 生成）。恢复演练：pg-restore-drill.sh。正式环境的备份应写到另一台机器或另一处存储。
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: basira-pg
+  namespace: basira-infra
+spec:
+  instances: 1
+  imageName: docker.io/basira/postgres:16-ext-2
+  imagePullPolicy: IfNotPresent
+  storage:
+    size: 200Gi
+  resources:
+    requests: { cpu: "2", memory: 8Gi }
+    limits: { cpu: "8", memory: 16Gi }
+  postgresql:
+    parameters:
+      max_connections: "500"
+      shared_buffers: 4GB
+      effective_cache_size: 12GB
+      work_mem: 16MB
+      maintenance_work_mem: 1GB
+      timezone: UTC
+      log_min_duration_statement: "1000"
+  backup:
+    retentionPolicy: "14d"
+    barmanObjectStore:
+      destinationPath: s3://basira-backup/pg
+      endpointURL: http://basira-s3.basira-infra:8333
+      s3Credentials:
+        accessKeyId: { name: s3-backup, key: ACCESS_KEY_ID }
+        secretAccessKey: { name: s3-backup, key: ACCESS_SECRET_KEY }
+      wal: { compression: gzip, maxParallel: 2 }
+      data: { compression: gzip, jobs: 2 }
+  bootstrap:
+    initdb:
+      database: basira_iam
+      owner: basira_iam
+      secret: { name: pg-role-basira-iam }
+  managed:
+    roles:
+      - { name: basira_biz,        login: true, ensure: present, passwordSecret: { name: pg-role-basira-biz } }
+      - { name: basira_biz_app,    login: true, ensure: present, passwordSecret: { name: pg-role-basira-biz-app } }
+      - { name: basira_ntf,        login: true, ensure: present, passwordSecret: { name: pg-role-basira-ntf } }
+      - { name: basira_ntf_app,    login: true, ensure: present, passwordSecret: { name: pg-role-basira-ntf-app } }
+      - { name: basira_model,      login: true, ensure: present, passwordSecret: { name: pg-role-basira-model } }
+      - { name: basira_model_app,  login: true, ensure: present, passwordSecret: { name: pg-role-basira-model-app } }
+      - { name: basira_source,     login: true, ensure: present, passwordSecret: { name: pg-role-basira-source } }
+      - { name: basira_source_app, login: true, ensure: present, passwordSecret: { name: pg-role-basira-source-app } }
+      - { name: basira_data,       login: true, ensure: present, passwordSecret: { name: pg-role-basira-data } }
+      - { name: basira_data_app,   login: true, ensure: present, passwordSecret: { name: pg-role-basira-data-app } }
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata: { name: basira-biz, namespace: basira-infra }
+spec: { cluster: { name: basira-pg }, name: basira_biz, owner: basira_biz }
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata: { name: basira-ntf, namespace: basira-infra }
+spec: { cluster: { name: basira-pg }, name: basira_ntf, owner: basira_ntf }
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata: { name: basira-model, namespace: basira-infra }
+spec: { cluster: { name: basira-pg }, name: basira_model, owner: basira_model }
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata: { name: basira-source, namespace: basira-infra }
+spec: { cluster: { name: basira-pg }, name: basira_source, owner: basira_source }
+---
+# 数据/知识服务：扩展由集群（超级用户）创建，迁移中的 CREATE EXTENSION IF NOT EXISTS 因此直接通过（数据 10.5）
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata: { name: basira-data, namespace: basira-infra }
+spec:
+  cluster: { name: basira-pg }
+  name: basira_data
+  owner: basira_data
+  extensions:
+    - { name: postgis, ensure: present }
+    - { name: vector, ensure: present }
+    - { name: h3, ensure: present }
+---
+# 审计单独一个集群（审计设计：独立部署、独立备份）
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: basira-pg-audit
+  namespace: basira-infra
+spec:
+  instances: 1
+  imageName: docker.io/basira/postgres:16-ext-2
+  imagePullPolicy: IfNotPresent
+  storage:
+    size: 100Gi
+  resources:
+    requests: { cpu: "1", memory: 2Gi }
+    limits: { cpu: "4", memory: 8Gi }
+  postgresql:
+    parameters:
+      max_connections: "200"
+      shared_buffers: 1GB
+      timezone: UTC
+  backup:
+    retentionPolicy: "14d"
+    barmanObjectStore:
+      destinationPath: s3://basira-backup/pg
+      endpointURL: http://basira-s3.basira-infra:8333
+      s3Credentials:
+        accessKeyId: { name: s3-backup, key: ACCESS_KEY_ID }
+        secretAccessKey: { name: s3-backup, key: ACCESS_SECRET_KEY }
+      wal: { compression: gzip, maxParallel: 2 }
+      data: { compression: gzip, jobs: 2 }
+  bootstrap:
+    initdb:
+      database: basira_audit
+      owner: basira_audit
+      secret: { name: pg-role-basira-audit }
+  managed:
+    roles:
+      - { name: basira_audit_app, login: true, ensure: present, passwordSecret: { name: pg-role-basira-audit-app } }

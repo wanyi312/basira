@@ -1,0 +1,30 @@
+# 对象存储对外地址（MINIO_PUBLIC_ENDPOINT）：浏览器用预签名地址直传、下载。
+# 预签名签的是 Host，所以必须独占一个来源（不能挂在路径前缀下）。Traefik 原样转发 Host。
+# SeaweedFS 校验签名时优先用 X-Forwarded-Host/Port 拼出主机名，与 Traefik 加的这两个头组合后和签名时的不一致
+# （2026-12-16 验证服务器上所有预签名都返回 SignatureDoesNotMatch），所以在这条路由上去掉，让它直接用 Host。
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: { name: s3-plain-host, namespace: basira-infra }
+spec:
+  headers:
+    customRequestHeaders:
+      X-Forwarded-Host: ""
+      X-Forwarded-Port: ""
+      X-Forwarded-Proto: ""
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: basira-s3
+  namespace: basira-infra
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: files
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: basira-infra-s3-plain-host@kubernetescrd
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: basira-s3, port: { number: 8333 } } }

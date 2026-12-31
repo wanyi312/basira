@@ -1,0 +1,213 @@
+{
+  "action": {
+    "cancel": "取消",
+    "confirm": "确定",
+    "delete": "删除",
+    "edit": "修改",
+    "failed": "操作失败",
+    "reason": "原因",
+    "reasonRequired": "请填写原因",
+    "retry": "重试",
+    "save": "保存"
+  },
+  "classification": {
+    "CONFIDENTIAL": "秘密",
+    "INTERNAL": "内部",
+    "SECRET": "机密",
+    "UNCLASSIFIED": "非密"
+  },
+  "conflict": {
+    "body": "你编辑期间，其他人保存了新版本。你的修改尚未保存，不会自动覆盖。",
+    "hint": "内容已被他人修改，请刷新后查看最新版本再操作。",
+    "keepEditing": "继续编辑（暂不保存）",
+    "mine": "我的内容",
+    "theirs": "最新版本（第 {version} 版）",
+    "title": "内容已被他人修改",
+    "viewLatest": "查看最新版本（放弃我的修改）"
+  },
+  "delegation": {
+    "banner": "代管访问中 · {org} · {mode} · 剩余 {minutes} 分钟",
+    "close": "关闭标签页",
+    "end": "结束代管",
+    "endedTitle": "代管会话已结束",
+    "readOnly": "只读",
+    "readWrite": "可修改",
+    "reenter": "重新进入"
+  },
+  "done": "已完成",
+  "field": {
+    "classification": "密级",
+    "createdAt": "创建时间",
+    "description": "说明",
+    "name": "名称",
+    "org": "组织",
+    "status": "状态",
+    "tier": "层级",
+    "title": "标题",
+    "type": "类型",
+    "updatedAt": "更新时间",
+    "version": "版本"
+  },
+  "form": {
+    "badJson": "JSON 格式不正确",
+    "required": "必填"
+  },
+  "idle": {
+    "body": "长时间没有操作，{seconds} 秒后将退出登录。",
+    "keep": "继续使用",
+    "title": "即将退出登录"
+  },
+  "loadFailed": "加载失败",
+  "machine": {
+    "external": "外部模型",
+    "generated": "机器生成"
+  },
+  "nav": {
+    "logout": "退出登录",
+    "settings": "个人设置",
+    "skipToMain": "跳到主要内容"
+  },
+  "no": "否",
+  "object": {
+    "alert": "告警",
+    "assessment": "研判结论",
+    "asset": "素材",
+    "entity": "实体",
+    "relation": "关系",
+    "report": "报告"
+  },
+  "page": {
+    "forbidden": "没有访问此页面的权限",
+    "home": "回到首页",
+    "notFound": "页面不存在",
+    "forbiddenNext": "如需使用，请联系本组织管理员为你分配相应角色"
+  },
+  "partial": {
+    "part": {
+      "watched_entities": "关注实体"
+    },
+    "title": "部分内容暂时无法加载"
+  },
+  "saved": "已保存",
+  "severity": {
+    "critical": "严重",
+    "high": "高",
+    "low": "低",
+    "medium": "中"
+  },
+  "status": {
+    "ACCEPTED": "已接受",
+    "ACKED": "已确认",
+    "ACKNOWLEDGED": "已认领",
+    "ACTIVE": "启用",
+    "ALL": "全部",
+    "APPROVED": "已批准",
+    "ARCHIVED": "已归档",
+    "CANARY": "灰度",
+    "CANCELLED": "已取消",
+    "CHANGED": "已变化",
+    "CLOSED": "已关闭",
+    "CONFIRMED": "已证实",
+    "DELIVERED": "已送达",
+    "DENIED": "被拒绝",
+    "DISABLED": "已停用",
+    "DISCARDED": "已丢弃",
+    "DISMISSED": "已驳回",
+    "DONE": "已完成",
+    "DRAFT": "草稿",
+    "ENABLED": "启用",
+    "ESCALATED": "已升级",
+    "EXPIRED": "已过期",
+    "FAILED": "失败",
+    "FAILURE": "失败",
+    "FALSE_POSITIVE": "误报",
+    "HALF_OPEN": "半开",
+    "HANDLED": "已处理",
+    "IGNORED": "不处理",
+    "INVESTIGATING": "调查中",
+    "IN_REVIEW": "审批中",
+    "LOCKED": "已锁定",
+    "NEW": "新告警",
+    "OPEN": "待处理",
+    "PENDING": "审批中",
+    "PENDING_APPROVAL": "待审批",
+    "PENDING_ORG": "待组织同意",
+    "PENDING_SECURITY": "待安全审核",
+    "PUBLIC": "公共",
+    "PUBLISHED": "已发布",
+    "QUEUED": "排队中",
+    "READ": "已读",
+    "REJECTED": "已驳回",
+    "REOPENED": "重新打开",
+    "REPLAYED": "已重放",
+    "REPLAYING": "重放中",
+    "REQUESTED": "已申请",
+    "RESOLVED": "已解决",
+    "RETIRED": "已退役",
+    "REVOKED": "已撤销",
+    "RUNNING": "进行中",
+    "SUCCEEDED": "成功",
+    "SUCCESS": "成功",
+    "UPLOADING": "上传中",
+    "VALIDATING": "校验中",
+    "WITHDRAWN": "已撤回",
+    "active": "活跃",
+    "analyst_confirmed": "分析员已确认",
+    "approve": "同意",
+    "degraded": "降级",
+    "denied": "已否定",
+    "dormant": "休眠",
+    "down": "不可用",
+    "expired": "已过期",
+    "merged": "已合并",
+    "ok": "正常",
+    "pending_confirmation": "待分析员确认",
+    "reject": "驳回",
+    "revoked": "已撤销",
+    "superseded": "已被取代",
+    "system_discovered": "系统发现",
+    "verified": "已核实",
+    "ONLINE": "在线",
+    "DELAYED": "延迟",
+    "DEGRADED": "降级",
+    "OFFLINE": "离线",
+    "MAINTENANCE": "维护中",
+    "UNKNOWN": "未知",
+    "STORED": "排队中",
+    "PROCESSING": "处理中",
+    "PROCESSED": "已处理"
+  },
+  "strength": {
+    "mid": "中",
+    "strong": "强",
+    "weak": "弱"
+  },
+  "submittedForApproval": "已提交审批",
+  "task": {
+    "CANCELLED": "已取消",
+    "FAILED": "失败",
+    "PARTIAL": "部分完成",
+    "QUEUED": "排队中",
+    "RUNNING": "处理中",
+    "SUCCEEDED": "已完成",
+    "polling": "实时推送不可用，每 5 秒刷新"
+  },
+  "tier": {
+    "candidate": "候选",
+    "curated": "已修正",
+    "public": "公共 · 机器抽取 · 未审核",
+    "trusted": "已确认"
+  },
+  "truncated": "结果过多，已截断，请缩小范围",
+  "yes": "是",
+  "graph": {
+    "view": "图谱视图",
+    "view3d": "立体",
+    "view2d": "平面",
+    "hop": "{n} 跳",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "resetView": "复位视角",
+    "hint": "拖动旋转 · 滚轮缩放 · 双击展开"
+  }
+}

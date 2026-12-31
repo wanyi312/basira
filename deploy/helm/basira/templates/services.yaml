@@ -1,0 +1,160 @@
+{{- range $name, $u := .Values.units }}
+{{- $ctx := dict "root" $ "unit" $u "name" (printf "basira-%s" $name) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: basira-{{ $name }}
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ $u.replicas | default 2 }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: basira-{{ $name }}, app.kubernetes.io/instance: {{ $.Release.Name }} }
+  template:
+    metadata:
+      labels: {{- include "basira.labels" $ctx | nindent 8 }}
+    spec:
+      {{- with $.Values.global.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "basira.nodeSelector" $ctx | nindent 6 }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: { app.kubernetes.io/name: basira-{{ $name }} }
+      containers:
+        - name: app
+          image: {{ include "basira.image" (dict "root" $ "image" $u.image "tag" $u.tag) }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: {{ $u.port }} }
+            {{- with $u.managementPort }}
+            # 健康检查、指标使用单独的管理端口（不经入口暴露）
+            - { name: mgmt, containerPort: {{ . }} }
+            {{- end }}
+          env:
+            - { name: SERVER_SHUTDOWN, value: graceful }
+            {{- if $.Values.migrations.enabled }}
+            # 迁移由发布前的 Job 执行，服务启动时只校验数据库版本
+            - { name: SPRING_FLYWAY_ENABLED, value: "false" }
+            {{- end }}
+            {{- if $.Values.logging.json }}
+            - { name: LOGGING_STRUCTURED_FORMAT_CONSOLE, value: com.basira.sdk.context.log.BasiraJsonLogFormatter }
+            {{- end }}
+            {{- if and $.Values.kafka.sasl.enabled (ne (toString $u.kafkaUser) "false") }}
+            # Kafka 每个服务一个 SCRAM 账号（infra/kafka.yaml 中的 KafkaUser，密码由 copy-kafka-users.sh 复制到本命名空间）
+            - { name: KAFKA_SASL_USERNAME, value: {{ $u.kafkaUser | default (printf "basira-%s" (regexReplaceAll "-.*$" $name "")) | quote }} }
+            - name: KAFKA_SASL_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ printf "kafka-%s" ($u.kafkaUser | default (printf "basira-%s" (regexReplaceAll "-.*$" $name ""))) }}, key: password } }
+            {{- end }}
+            {{- if $.Values.auditSigning.enabled }}
+            # 审计事件的发送方签名密钥（评审 Z18）：每个服务只拿到自己的那一个
+            - name: AUDIT_SIGNING_KEY
+              valueFrom: { secretKeyRef: { name: {{ $.Values.auditSigning.secret }}, key: {{ $u.kafkaUser | default (printf "basira-%s" (regexReplaceAll "-.*$" $name "")) }} } }
+            {{- if eq $name "audit" }}
+            - { name: AUDIT_SIGNATURE_MODE, value: {{ $.Values.auditSigning.mode | quote }} }
+            - { name: AUDIT_PRODUCER_KEYS_DIR, value: /var/run/secrets/basira/producer-keys }
+            {{- end }}
+            {{- end }}
+            - { name: SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE, value: 30s }
+            {{- range $k, $v := $.Values.global.uris }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+            {{- range $k, $v := $.Values.global.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+            {{- range $k, $v := $u.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+            {{- range $k, $ref := $u.secretEnv }}
+            # 取自其他密钥的单个值（例如态势聚合服务的管理密钥）
+            - name: {{ $k }}
+              valueFrom: { secretKeyRef: { name: {{ $ref.name }}, key: {{ $ref.key }}, optional: {{ $ref.optional | default false }} } }
+            {{- end }}
+          {{- with $u.secret }}
+          envFrom:
+            - secretRef: { name: {{ . }} }
+          {{- end }}
+          resources: {{- toYaml $u.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: {{ if $u.managementPort }}mgmt{{ else }}http{{ end }} }
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: {{ if $u.managementPort }}mgmt{{ else }}http{{ end }} }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: {{ if $u.managementPort }}mgmt{{ else }}http{{ end }} }
+            periodSeconds: 5
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            {{- range $mount, $secret := $u.files }}
+            - { name: {{ $mount }}, mountPath: /var/run/secrets/basira/{{ $mount }}, readOnly: true }
+            {{- end }}
+            {{- if $u.configMap }}
+            - { name: config, mountPath: {{ $u.configMap.mountPath }}, readOnly: true }
+            {{- end }}
+            {{- if and $.Values.auditSigning.enabled (eq $name "audit") }}
+            - { name: producer-keys, mountPath: /var/run/secrets/basira/producer-keys, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 2Gi }
+        {{- if $u.configMap }}
+        - name: config
+          configMap: { name: {{ $u.configMap.name }} }
+        {{- end }}
+        {{- range $mount, $secret := $u.files }}
+        - name: {{ $mount }}
+          secret: { secretName: {{ $secret }}, defaultMode: 0400 }
+        {{- end }}
+        {{- if and $.Values.auditSigning.enabled (eq $name "audit") }}
+        - name: producer-keys
+          secret: { secretName: {{ $.Values.auditSigning.secret }}, defaultMode: 0400 }
+        {{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: basira-{{ $name }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: basira-{{ $name }}, app.kubernetes.io/instance: {{ $.Release.Name }} }
+{{- if ne (toString $u.service) "false" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: basira-{{ $name }}
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: basira-{{ $name }}, app.kubernetes.io/instance: {{ $.Release.Name }} }
+  ports:
+    - { name: http, port: {{ $u.port }}, targetPort: http }
+{{- end }}
+{{- end }}
+---
+# 网关的热更新配置（见 values.yaml 的 gatewayDynamicConfig）
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: basira-gateway-dynamic
+data:
+  dynamic.yml: {{ .Values.gatewayDynamicConfig | default "# empty" | quote }}

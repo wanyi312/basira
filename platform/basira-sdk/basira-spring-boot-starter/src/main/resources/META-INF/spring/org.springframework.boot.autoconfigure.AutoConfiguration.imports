@@ -1,0 +1,8 @@
+com.basira.sdk.starter.BasiraSecurityAutoConfiguration
+com.basira.sdk.starter.BasiraIamClientAutoConfiguration
+com.basira.sdk.starter.BasiraIamClientRuntimeAutoConfiguration
+com.basira.sdk.starter.BasiraDataAutoConfiguration
+com.basira.sdk.starter.BasiraEventAutoConfiguration
+com.basira.sdk.starter.BasiraWebAutoConfiguration
+com.basira.sdk.starter.BasiraDeadLetterAutoConfiguration
+com.basira.sdk.starter.BasiraOpsMetricsAutoConfiguration

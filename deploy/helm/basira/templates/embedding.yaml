@@ -1,0 +1,154 @@
+{{- if .Values.embedding.enabled }}
+{{- $e := .Values.embedding }}
+{{- $ctx := dict "root" $ "unit" $e "name" "basira-embedding" }}
+{{- $slot := div ($e.contextSize | int) ($e.parallel | int) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: basira-embedding-models
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $e.storage.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests: { storage: {{ $e.storage.size }} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: basira-embedding
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: basira-embedding, app.kubernetes.io/instance: {{ .Release.Name }} }
+  template:
+    metadata:
+      labels: {{- include "basira.labels" $ctx | nindent 8 }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "basira.nodeSelector" $ctx | nindent 6 }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        # 模型文件不在持久卷中（或校验不通过）时下载；下载到临时文件，校验 sha256 后再改名
+        - name: fetch-model
+          image: {{ $e.image }}
+          command: [sh, -ec]
+          args:
+            - |
+              f=/models/{{ $e.model.file }}
+              want={{ $e.model.sha256 | quote }}
+              if [ -f "$f" ] && [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$want" ]; then echo "model present"; exit 0; fi
+              url={{ $e.model.url | quote }}
+              [ -n "$url" ] || { echo "model file missing and no download url" >&2; exit 1; }
+              rm -f "$f.part"
+              curl -fL --retry 5 --retry-delay 5 -o "$f.part" "$url"
+              got=$(sha256sum "$f.part" | cut -d' ' -f1)
+              [ "$got" = "$want" ] || { echo "sha256 mismatch: $got" >&2; rm -f "$f.part"; exit 1; }
+              mv "$f.part" "$f"
+          {{- with $e.downloadProxy }}
+          env:
+            - { name: HTTPS_PROXY, value: {{ . | quote }} }
+            - { name: HTTP_PROXY, value: {{ . | quote }} }
+          {{- end }}
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: "1", memory: 512Mi } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: models, mountPath: /models }
+            - { name: tmp, mountPath: /tmp }
+      containers:
+        - name: llama
+          image: {{ $e.image }}
+          args:
+            - -m
+            - /models/{{ $e.model.file }}
+            - --alias
+            - {{ $e.model.alias | quote }}
+            - --embedding
+            - --pooling
+            - {{ $e.model.pooling | quote }}
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+            - --threads
+            - {{ $e.threads | quote }}
+            - --parallel
+            - {{ $e.parallel | quote }}
+            - --ctx-size
+            - {{ $e.contextSize | quote }}
+            # 向量化要求一段输入在一个批次内处理完，批大小不小于每个槽位的上下文
+            - --batch-size
+            - {{ $slot | quote }}
+            - --ubatch-size
+            - {{ $slot | quote }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          resources: {{- toYaml $e.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: models, mountPath: /models, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: models
+          persistentVolumeClaim: { claimName: basira-embedding-models }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: basira-embedding
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: basira-embedding, app.kubernetes.io/instance: {{ .Release.Name }} }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+{{- if $e.networkPolicy }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: basira-embedding
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: basira-embedding, app.kubernetes.io/instance: {{ .Release.Name }} }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: basira-model-engine, app.kubernetes.io/instance: {{ .Release.Name }} }
+      ports:
+        - { port: 8080 }
+{{- end }}
+{{- end }}

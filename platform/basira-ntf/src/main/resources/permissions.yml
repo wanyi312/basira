@@ -1,0 +1,12 @@
+# 通知交付服务的权限点（《通知交付服务详细设计》第 9 章）。
+permissions:
+  - {code: "ntf.message:read",          name: 查看消息、待办和回执,     scope: ORG,      org_grantable: true,  sensitive: false, preset: [ORG_ADMIN, REVIEWER, MEMBER, PUBLIC_CURATOR]}
+  - {code: "ntf.platform-message:read", name: 查看平台消息,             scope: PLATFORM, org_grantable: false, sensitive: false, preset: [SYS_ADMIN, SEC_ADMIN, SEC_AUDITOR]}
+  - {code: "ntf.delivery:read-stats",   name: 查看报告回执统计,         scope: ORG,      org_grantable: true,  sensitive: false, preset: [ORG_ADMIN, REVIEWER]}
+  - {code: "ntf.grant:read-in",         name: 查看收到的外部报告,       scope: ORG,      org_grantable: true,  sensitive: false, preset: [ORG_ADMIN, REVIEWER, MEMBER]}
+  - {code: "ntf.grant:read-out",        name: 查看本组织发出的跨组织授权, scope: ORG,    org_grantable: true,  sensitive: false, preset: [ORG_ADMIN, REVIEWER]}
+  - {code: "ntf.grant:assign",          name: 指定外部报告的接收人,     scope: ORG,      org_grantable: false, sensitive: false, preset: [ORG_ADMIN]}
+  - {code: "ntf.grant:revoke",          name: 撤销跨组织授权,           scope: ORG,      org_grantable: true,  sensitive: true,  preset: [ORG_ADMIN, REVIEWER]}
+  - {code: "ntf.template:manage",       name: 维护消息模板,             scope: PLATFORM, org_grantable: false, sensitive: false, preset: [SYS_ADMIN]}
+  - {code: "ntf.reconcile:read",        name: 查看待办对账结果,         scope: PLATFORM, org_grantable: false, sensitive: false, preset: [SYS_ADMIN]}
+  - {code: "ntf.dead-letter:manage", name: 查看、重放、丢弃通知交付服务的死信, scope: PLATFORM, org_grantable: false, sensitive: true, preset: [SYS_ADMIN]}

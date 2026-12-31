@@ -1,0 +1,40 @@
+# 第三方镜像清单（离线包、架构检查用）。每行：镜像引用  # 说明
+# 交付前用 deploy/check-arch.sh --list deploy/third-party-images.txt 确认每个都有 linux/amd64 和 linux/arm64，
+# 然后把标签固定到摘要（@sha256:…）。版本号是编写时的选择，升级时同步修改 Helm values。
+#
+# ---- 本项目的基础镜像来源 ----
+eclipse-temurin:21-jre-noble                          # Java 服务、jre-ffmpeg、jre-fonts 的基础
+node:22-bookworm-slim                                 # 前端构建阶段（只在构建机架构上运行，不进离线包也可以）
+nginxinc/nginx-unprivileged:1.28-alpine               # 前端运行
+ghcr.io/cloudnative-pg/postgis:16-3.6-standard-trixie  # deploy/images/postgres 的基础（不带后缀的 postgis:16 只有 amd64；官方 postgis/postgis 也只有 amd64）
+#
+# ---- 中间件与 Operator ----
+ghcr.io/cloudnative-pg/cloudnative-pg:1.27.0          # PostgreSQL Operator
+quay.io/strimzi/operator:0.48.0                       # Kafka Operator
+quay.io/strimzi/kafka:0.48.0-kafka-4.1.0              # Kafka（KRaft）
+docker.elastic.co/eck/eck-operator:3.1.0              # Elasticsearch Operator
+docker.elastic.co/elasticsearch/elasticsearch:8.19.3  # 检索投影
+neo4j:5.26-community                                  # 图谱投影
+redis:7.4-alpine                                      # 令牌黑名单、幂等键
+ghcr.io/ggml-org/llama.cpp:server-b13559             # 内网向量模型（llama-server，只用 CPU）
+chrislusf/seaweedfs:3.97                              # 对象存储（S3 兼容）。2026-12-16 代替 MinIO：MinIO 已停止发布官方镜像
+nacos/nacos-server:v2.5.1                             # 配置中心（旧版本有过只有 amd64 的标签，务必检查）
+ghcr.io/bigbodycobain/shadowbroker-backend:0.9.83     # 态势聚合服务（可选，AGPL-3.0；situation.enabled）
+clamav/clamav-debian:1.4                              # 上传文件病毒扫描（clamav/clamav 只有 amd64，必须用 -debian 版本）
+#
+# ---- 集群组件与可观测性 ----
+quay.io/cilium/cilium:v1.18.1
+quay.io/jetstack/cert-manager-controller:v1.18.2
+ghcr.io/kedacore/keda:2.17.2
+ghcr.io/kyverno/kyverno:v1.15.1
+quay.io/prometheus/prometheus:v3.5.0
+quay.io/prometheus/alertmanager:v0.28.1
+grafana/grafana:12.1.1
+grafana/loki:3.5.3
+grafana/tempo:2.8.2
+#
+# ---- 需要单独确认 ----
+# 瓦片服务：选型未定。tileserver-gl 的 arm64 支持取决于版本；用 PMTiles + nginx（或 go-pmtiles）两种架构都没有问题。
+# 模型推理（大模型、语音识别、声纹）：在模型引擎之外部署，按 OpenAI 兼容接口接入，架构取决于 GPU/NPU 服务器
+#   （x86 + NVIDIA 或 ARM 鲲鹏 + 昇腾），与本系统镜像无关。
+# Harbor：通常使用甲方已有的；自建时确认所选版本是否提供 arm64 镜像。

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.basira</groupId>
+    <artifactId>basira-sdk</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>basira-spring-boot-starter</artifactId>
+  <name>Basira SDK · Spring Boot Starter</name>
+
+  <dependencies>
+    <dependency><groupId>com.basira</groupId><artifactId>basira-sdk-core</artifactId></dependency>
+    <dependency><groupId>com.basira</groupId><artifactId>basira-sdk-context</artifactId></dependency>
+    <dependency><groupId>com.basira</groupId><artifactId>basira-sdk-security</artifactId></dependency>
+    <dependency><groupId>com.basira</groupId><artifactId>basira-sdk-data</artifactId></dependency>
+    <dependency><groupId>com.basira</groupId><artifactId>basira-sdk-event</artifactId></dependency>
+    <dependency><groupId>com.basira</groupId><artifactId>basira-sdk-audit</artifactId></dependency>
+    <dependency><groupId>com.basira</groupId><artifactId>basira-sdk-task</artifactId></dependency>
+    <dependency><groupId>com.basira</groupId><artifactId>basira-sdk-iam-client</artifactId></dependency>
+    <dependency><groupId>com.basira</groupId><artifactId>basira-sdk-web</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-aop</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></dependency>
+    <dependency><groupId>org.springframework.data</groupId><artifactId>spring-data-redis</artifactId><optional>true</optional></dependency>
+    <dependency><groupId>org.springframework.kafka</groupId><artifactId>spring-kafka</artifactId><optional>true</optional></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-actuator</artifactId><optional>true</optional></dependency>
+    <!-- 指标（评审 Z58）：/actuator/prometheus；版本由 Spring Boot 管理 -->
+    <dependency><groupId>io.micrometer</groupId><artifactId>micrometer-registry-prometheus</artifactId></dependency>
+    <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId><optional>true</optional></dependency>
+    <!-- 自动配置顺序测试用（真实的 Redis 自动配置需要客户端库，不连接服务器） -->
+    <dependency><groupId>io.lettuce</groupId><artifactId>lettuce-core</artifactId><scope>test</scope></dependency>
+  </dependencies>
+</project>

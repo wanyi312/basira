@@ -1,0 +1,174 @@
+# API 网关配置。路由白名单、限流参数、管理接口来源网段可以写在热更新文件中（GATEWAY_DYNAMIC_CONFIG，
+# 部署时为 ConfigMap 挂载的文件），文件变化后自动生效（《API网关详细设计》第 2、3 章；没有部署 Nacos）。
+server:
+  port: 8080
+  # 只信任入口 Nginx 的 X-Forwarded-*，由 EdgeFilter 处理，不让框架自动采用
+  forward-headers-strategy: none
+
+spring:
+  config:
+    import: optional:file:${GATEWAY_DYNAMIC_CONFIG:/etc/basira/gateway/dynamic.yml}
+  application:
+    name: basira-gateway
+  main:
+    banner-mode: off
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 500ms
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      acks: all
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # 客户端 IP 由 EdgeFilter 统一设置，不让网关再追加
+          x-forwarded:
+            enabled: false
+          forwarded:
+            enabled: false
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 10s
+
+management:
+  server:
+    port: 8090   # 健康检查和指标使用单独端口，不经入口 Nginx 暴露
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+basira:
+  gateway:
+    issuer: basira-iam
+    jwks-uri: ${IAM_JWKS_URI:http://basira-iam:8081/.well-known/jwks.json}
+    store: redis
+    audit: kafka
+    trusted-proxies: []          # 入口 Nginx 的地址段，部署时填写
+    dynamic-config: ${GATEWAY_DYNAMIC_CONFIG:/etc/basira/gateway/dynamic.yml}
+    frontend-origins: []         # 如 https://workbench.example.cn、https://admin.example.cn
+    default-timeout: 10s
+    admin:
+      allowed-cidrs: []          # 为空时不限制（待甲方确认管理终端网段）
+    services:
+      iam:
+        uri: ${IAM_URI:http://basira-iam:8081}
+        public-paths: [/auth/login, "/auth/mfa/**", /auth/password/change-by-ticket, /auth/refresh, /auth/logout]
+        workbench-paths: [/auth/password/change, /me, "/me/**"]
+        admin-paths: ["/orgs/**", "/accounts/**", "/permissions/**", "/role-templates/**", "/security-policies/**",
+                      "/sessions/**", "/org/**", "/delegations/**", /public-curators, "/service-clients/**", "/admin/**"]
+      biz:
+        uri: ${BIZ_URI:http://basira-biz:8082}
+        workbench-paths: ["/overview/**", "/graph/**", "/assets/**", "/search/**", "/copilot/**", "/alerts/**",
+                          "/alert-rules/**", "/corroborations/**", "/corroboration-rulesets/**", "/merge-suggestions/**",
+                          "/assessments/**", "/reports/**", "/report-templates/**", "/watchlists/**", "/uploads/**",
+                          "/approvals/**", "/public-graph/**", "/excerpts/**", /ontology, "/lineage/**", /tasks,
+                          "/alert-rules:dry-run", "/geo-layers/**", "/tracks/**", /risk, "/risk/**", /fusion/sessions,
+                          "/fusion/sessions/**"]
+        admin-paths: ["/admin/**"]
+        timeouts:
+          - paths: ["/overview/brief"]
+            timeout: 90s
+          - paths: ["/assets/*/fact-check"]
+            timeout: 90s
+          - paths: ["/overview/**"]
+            timeout: 5s
+          - paths: ["/copilot/**", "/reports/*/draft"]
+            timeout: 120s
+          - paths: ["/fusion/sessions/*/brief"]
+            timeout: 130s
+          - paths: ["/fusion/sessions/*/scope"]
+            timeout: 30s
+          - paths: ["/reports/*/export", "/exports/**"]
+            timeout: 30s
+      ntf:
+        uri: ${NTF_URI:http://basira-ntf:8083}
+        workbench-paths: [/ws, "/messages/**", "/messages:read-all", "/todos/**", /counters, "/deliveries/**", "/grants/**", /me/preferences]
+        admin-paths: ["/admin/**"]
+      audit:
+        uri: ${AUDIT_URI:http://basira-audit:8084}
+        admin-paths: ["/records/**", /records:search, "/traces/**", "/exports/**", "/verifications/**", /anchors, /gaps,
+                      "/security-alerts/**", /security-alert-rules, "/security-alert-rules/**", /stats, "/archives/**"]
+        timeouts:
+          - paths: ["/exports/**"]
+            timeout: 30s
+      model:
+        uri: ${MODEL_URI:http://basira-model:8085}
+        # 作业：工作台的“重新处理”（文档、分析页）由审核员使用，不能放在管理分组（管理分组要求管理角色）；
+        # 是否有权限由模型服务按权限点判断。/jobs:reprocess 不带斜杠，"/jobs/**" 匹配不到，需单独列出
+        # 同步能力只开放工作台直接用到的翻译（新闻）、摘要（分析页），权限点 me.model:invoke（模型设计 §决策 6）；
+        # /v1/embed、/v1/copilot、/v1/draft 等仍只供业务服务调用
+        workbench-paths: [/voiceprints, "/voiceprints/**", /jobs, "/jobs/**", "/jobs:reprocess", /v1/translate, /v1/summarize]
+        admin-paths: ["/admin/**", "/org-external", "/org-external/**", "/org-external:request",
+                      "/org-external:disable"]
+        timeouts:
+          - paths: [/v1/translate, /v1/summarize]
+            timeout: 90s
+      source:
+        uri: ${SOURCE_URI:http://basira-source:8086}
+        workbench-paths: [/uploads, "/uploads/**", /sources/status, /searches, "/searches/**", /search-sources, "/situation/**"]
+        admin-paths: ["/admin/**"]
+      data:
+        uri: ${DATA_URI:http://basira-data:8087}
+        workbench-paths: ["/kb/**"]
+        admin-paths: ["/admin/**"]
+    rate-limits:
+      - name: login
+        key: IP
+        paths: [/api/iam/auth/login, "/api/iam/auth/mfa/**", /api/iam/auth/password/change-by-ticket, /api/iam/auth/password/change]
+        rate: 20
+        period: 1m
+      - name: refresh
+        key: IP
+        paths: [/api/iam/auth/refresh]
+        rate: 60
+        period: 1m
+      - name: account
+        key: ACCOUNT
+        paths: ["/api/**"]
+        # 地图瓦片、字体一次显示就是几十个请求，另有规则
+        exclude-paths: ["/api/source/situation/tiles/**", "/api/source/situation/glyphs/**"]
+        rate: 20
+        period: 1s
+        burst: 60
+      - name: map-tiles
+        key: ACCOUNT
+        paths: ["/api/source/situation/tiles/**", "/api/source/situation/glyphs/**"]
+        rate: 100
+        period: 1s
+        burst: 400
+      - name: org
+        key: ORG
+        paths: ["/api/**"]
+        rate: 300
+        period: 1s
+        burst: 600
+        code: 2
+      - name: copilot
+        key: ACCOUNT
+        paths: ["/api/biz/copilot/**", "/api/biz/reports/*/draft", "/api/biz/fusion/sessions/*/brief"]
+        methods: [POST]
+        rate: 10
+        period: 1m
+        code: 3
+      - name: export
+        key: ACCOUNT
+        paths: ["/api/biz/reports/*/export", "/api/audit/exports", "/api/biz/exports"]
+        methods: [POST]
+        rate: 20
+        period: 1h
+        burst: 5
+        code: 3
+
+logging:
+  level:
+    basira.gateway.access: INFO

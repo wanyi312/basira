@@ -1,0 +1,82 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: basira-biz
+  datasource:
+    # 应用账号：非表所有者、无 BYPASSRLS，行级安全对它生效
+    url: ${BIZ_DB_URL:jdbc:postgresql://localhost:5432/basira_biz}
+    username: ${BIZ_DB_USER:basira_biz_app}
+    password: ${BIZ_DB_PASSWORD:}
+  flyway:
+    enabled: true
+    # 明确写出地址：数据源被 SDK 包装后 Spring Boot 无法从它推导地址（2026-12-16 验证服务器上发现）
+    url: ${BIZ_DB_URL:jdbc:postgresql://localhost:5432/basira_biz}
+    user: ${BIZ_DB_OWNER:basira_biz}
+    password: ${BIZ_DB_OWNER_PASSWORD:}
+    placeholders:
+      app_role: ${BIZ_DB_USER:basira_biz_app}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      group-id: basira-biz
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    producer:
+      acks: all
+
+basira:
+  service-name: basira-biz
+  iam:
+    base-uri: ${IAM_URI:http://basira-iam:8081}
+    client-secret: ${BIZ_IAM_CLIENT_SECRET:}
+  security:
+    public-paths:
+      - /actuator/health/**
+      - /actuator/prometheus
+    # 只读的查询接口，以及问答、起草（每次请求都是新的一轮，流式响应不能重放），不要求 Idempotency-Key
+    idempotency-exempt-paths:
+      - /copilot
+      - /reports/*/draft
+      - /alert-rules:dry-run
+      - /graph/subgraph
+      - /graph/paths
+      - /search
+      - /assets/correlations
+      - /fusion/sessions/*/scope
+      - /fusion/sessions/*/brief
+
+biz:
+  data-uri: ${DATA_URI:http://basira-data:8087}
+  ntf-uri: ${NTF_URI:http://basira-ntf:8083}
+  model-uri: ${MODEL_URI:http://basira-model:8085}
+  # 部署单元（第 12 章）：同一个包，按启动参数开启消费者和定时任务
+  worker: ${BIZ_WORKER:true}
+  worker-track: ${BIZ_WORKER_TRACK:true}
+  scheduler: ${BIZ_SCHEDULER:true}
+  # 报告 PDF 的字体文件（含中文、阿拉伯文字形的 TTF），例如 /opt/fonts/NotoSansSC-Regular.ttf
+  pdf-font-files: ${BIZ_PDF_FONTS:}
+  pdf-font-file: ${BIZ_PDF_FONT:}
+  # 报告文件中时间的显示时区（同时写出 UTC 偏移）
+  report-zone: ${BIZ_REPORT_ZONE:Asia/Shanghai}
+  aggregate-timeout: 2s
+  watch-refresh: 30s
+  regex-timeout-ms: 100
+  assessment-validity: 90d
+
+# 指标（评审 Z58）：/actuator/prometheus 只在集群内由 Prometheus 抓取，网关不转发 /actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

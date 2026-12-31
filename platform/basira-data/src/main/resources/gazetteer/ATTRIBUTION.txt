@@ -1,0 +1,7 @@
+离线地名库（gazetteer.tsv.gz）由 deploy/tools/gazetteer/build_gazetteer.py 生成，范围见 doc/航迹参与交叉印证设计.md 10.1。
+
+- GeoNames（https://www.geonames.org/），按 CC BY 4.0 许可使用（https://creativecommons.org/licenses/by/4.0/）。
+  使用了部分地点：按区域、类别筛选，别名做了去重和截断。
+- OurAirports（https://ourairports.com/data/），公有领域，提供机场的 ICAO / IATA 代码。
+
+数据下载日期：2026-12-29。

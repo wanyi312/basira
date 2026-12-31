@@ -1,0 +1,11 @@
+permissions:
+  - code: biz.report:submit
+    name: 提交报告审批
+    scope: ORG
+    org_grantable: true
+    sensitive: false
+  - code: biz.alert:handle
+    name: 处置告警
+    scope: ORG
+    org_grantable: true
+    sensitive: false

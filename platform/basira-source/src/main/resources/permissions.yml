@@ -1,0 +1,6 @@
+# 信源服务的权限点（《信源服务详细设计》第 7 章）。
+permissions:
+  - {code: "source.asset:upload",    name: 上传素材,     scope: ORG,      org_grantable: true,  sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "source.search:execute",  name: 发起外部搜索, scope: ORG,      org_grantable: true,  sensitive: false, preset: [REVIEWER, MEMBER]}
+  - {code: "source.config:manage",   name: 维护信源配置, scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SYS_ADMIN]}
+  - {code: "source.search:review",   name: 查看本组织搜索记录, scope: ORG, org_grantable: true, sensitive: true, preset: [ORG_ADMIN, REVIEWER]}

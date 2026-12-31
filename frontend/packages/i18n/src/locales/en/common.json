@@ -1,0 +1,213 @@
+{
+  "action": {
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "delete": "Delete",
+    "edit": "Edit",
+    "failed": "Operation failed",
+    "reason": "Reason",
+    "reasonRequired": "Please enter a reason",
+    "retry": "Retry",
+    "save": "Save"
+  },
+  "classification": {
+    "CONFIDENTIAL": "Confidential",
+    "INTERNAL": "Internal",
+    "SECRET": "Secret",
+    "UNCLASSIFIED": "Unclassified"
+  },
+  "conflict": {
+    "body": "Someone else saved a new version while you were editing. Your changes have not been saved and will not overwrite theirs.",
+    "hint": "The content was changed by someone else. Refresh to see the latest version before trying again.",
+    "keepEditing": "Keep editing (not saved)",
+    "mine": "My version",
+    "theirs": "Latest version (v{version})",
+    "title": "Content changed by someone else",
+    "viewLatest": "View latest (discard my changes)"
+  },
+  "delegation": {
+    "banner": "Delegated access · {org} · {mode} · {minutes} min left",
+    "close": "Close tab",
+    "end": "End delegation",
+    "endedTitle": "Delegated session ended",
+    "readOnly": "read-only",
+    "readWrite": "read-write",
+    "reenter": "Enter again"
+  },
+  "done": "Done",
+  "field": {
+    "classification": "Classification",
+    "createdAt": "Created",
+    "description": "Description",
+    "name": "Name",
+    "org": "Organization",
+    "status": "Status",
+    "tier": "Tier",
+    "title": "Title",
+    "type": "Type",
+    "updatedAt": "Updated",
+    "version": "Version"
+  },
+  "form": {
+    "badJson": "Invalid JSON",
+    "required": "Required"
+  },
+  "idle": {
+    "body": "You have been inactive. You will be signed out in {seconds} seconds.",
+    "keep": "Stay signed in",
+    "title": "Signing out soon"
+  },
+  "loadFailed": "Failed to load",
+  "machine": {
+    "external": "External model",
+    "generated": "Machine-generated"
+  },
+  "nav": {
+    "logout": "Sign out",
+    "settings": "Settings",
+    "skipToMain": "Skip to main content"
+  },
+  "no": "No",
+  "object": {
+    "alert": "Alert",
+    "assessment": "Assessment",
+    "asset": "Asset",
+    "entity": "Entity",
+    "relation": "Relation",
+    "report": "Report"
+  },
+  "page": {
+    "forbidden": "You do not have permission to view this page",
+    "home": "Back to home",
+    "notFound": "Page not found",
+    "forbiddenNext": "To use it, ask your organization admin to assign you the right role"
+  },
+  "partial": {
+    "part": {
+      "watched_entities": "Watched entities"
+    },
+    "title": "Some content could not be loaded"
+  },
+  "saved": "Saved",
+  "severity": {
+    "critical": "Critical",
+    "high": "High",
+    "low": "Low",
+    "medium": "Medium"
+  },
+  "status": {
+    "ACCEPTED": "Accepted",
+    "ACKED": "Acknowledged",
+    "ACKNOWLEDGED": "Acknowledged",
+    "ACTIVE": "Active",
+    "ALL": "All",
+    "APPROVED": "Approved",
+    "ARCHIVED": "Archived",
+    "CANARY": "Canary",
+    "CANCELLED": "Cancelled",
+    "CHANGED": "Changed",
+    "CLOSED": "Closed",
+    "CONFIRMED": "Confirmed",
+    "DELIVERED": "Delivered",
+    "DENIED": "Denied",
+    "DISABLED": "Disabled",
+    "DISCARDED": "Discarded",
+    "DISMISSED": "Dismissed",
+    "DONE": "Done",
+    "DRAFT": "Draft",
+    "ENABLED": "Enabled",
+    "ESCALATED": "Escalated",
+    "EXPIRED": "Expired",
+    "FAILED": "Failed",
+    "FAILURE": "Failure",
+    "FALSE_POSITIVE": "False positive",
+    "HALF_OPEN": "Half open",
+    "HANDLED": "Handled",
+    "IGNORED": "Ignored",
+    "INVESTIGATING": "Investigating",
+    "IN_REVIEW": "In review",
+    "LOCKED": "Locked",
+    "NEW": "New",
+    "OPEN": "Open",
+    "PENDING": "Pending",
+    "PENDING_APPROVAL": "Pending approval",
+    "PENDING_ORG": "Awaiting organization",
+    "PENDING_SECURITY": "Awaiting security review",
+    "PUBLIC": "Public",
+    "PUBLISHED": "Published",
+    "QUEUED": "Queued",
+    "READ": "Read",
+    "REJECTED": "Rejected",
+    "REOPENED": "Reopened",
+    "REPLAYED": "Replayed",
+    "REPLAYING": "Replaying",
+    "REQUESTED": "Requested",
+    "RESOLVED": "Resolved",
+    "RETIRED": "Retired",
+    "REVOKED": "Revoked",
+    "RUNNING": "Running",
+    "SUCCEEDED": "Succeeded",
+    "SUCCESS": "Success",
+    "UPLOADING": "Uploading",
+    "VALIDATING": "Validating",
+    "WITHDRAWN": "Withdrawn",
+    "active": "Active",
+    "analyst_confirmed": "Analyst confirmed",
+    "approve": "Approved",
+    "degraded": "Degraded",
+    "denied": "Denied",
+    "dormant": "Dormant",
+    "down": "Down",
+    "expired": "Expired",
+    "merged": "Merged",
+    "ok": "OK",
+    "pending_confirmation": "Awaiting analyst confirmation",
+    "reject": "Rejected",
+    "revoked": "Revoked",
+    "superseded": "Superseded",
+    "system_discovered": "System discovered",
+    "verified": "Verified",
+    "ONLINE": "Online",
+    "DELAYED": "Delayed",
+    "DEGRADED": "Degraded",
+    "OFFLINE": "Offline",
+    "MAINTENANCE": "Maintenance",
+    "UNKNOWN": "Unknown",
+    "STORED": "Queued",
+    "PROCESSING": "Processing",
+    "PROCESSED": "Processed"
+  },
+  "strength": {
+    "mid": "Medium",
+    "strong": "Strong",
+    "weak": "Weak"
+  },
+  "submittedForApproval": "Submitted for approval",
+  "task": {
+    "CANCELLED": "Cancelled",
+    "FAILED": "Failed",
+    "PARTIAL": "Partially completed",
+    "QUEUED": "Queued",
+    "RUNNING": "Running",
+    "SUCCEEDED": "Succeeded",
+    "polling": "Live updates unavailable; refreshing every 5 seconds"
+  },
+  "tier": {
+    "candidate": "Candidate",
+    "curated": "Curated",
+    "public": "Public · machine-extracted · unreviewed",
+    "trusted": "Confirmed"
+  },
+  "truncated": "Too many results; the list was truncated. Narrow your query.",
+  "yes": "Yes",
+  "graph": {
+    "view": "Graph view",
+    "view3d": "3D",
+    "view2d": "2D",
+    "hop": "{n} HOP",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetView": "Reset view",
+    "hint": "Drag to rotate · scroll to zoom · double-click to expand"
+  }
+}

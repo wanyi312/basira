@@ -1,0 +1,33 @@
+{{- /* 入口：页面 → 前端，/api → 网关（网关按 /api/<服务>/ 转发）。host 为空时匹配任何主机名（只有 IP 访问的环境）。 */}}
+{{- range $app, $i := .Values.ingress.apps }}
+{{- if $i.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: basira-{{ $app }}
+  annotations:
+    {{- with merge (deepCopy ($i.annotations | default dict)) $.Values.ingress.annotations }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  {{- with $.Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if $i.tlsSecret }}
+  tls:
+    - secretName: {{ $i.tlsSecret }}
+      {{- if $i.host }}
+      hosts: [{{ $i.host | quote }}]
+      {{- end }}
+  {{- end }}
+  rules:
+    - {{- if $i.host }} host: {{ $i.host | quote }}{{ end }}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: { service: { name: basira-gateway, port: { number: 8080 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: basira-web-{{ $app }}, port: { number: 80 } } }
+{{- end }}
+{{- end }}

@@ -1,0 +1,21 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+data:
+  kafka-enabled: false
+  upload:
+    sweep-interval: 3600000
+  maintenance:
+    cron: "-"
+  blob:
+    access-key: test-access
+    secret-key: test-secret-key
+basira:
+  iam:
+    client-secret: test-secret
+logging:
+  level:
+    io.zonky: WARN

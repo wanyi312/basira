@@ -1,0 +1,117 @@
+# 验证服务器（部署与运维设计 4.7）：单节点 k3s，arm64，中间件在命名空间 basira-infra（deploy/infra/），
+# 镜像在本机仓库 localhost:5000（只监听 127.0.0.1）。每个部署单元 1 个副本。
+#   helm upgrade --install basira deploy/helm/basira -n basira-app -f deploy/helm/basira/values-validation.yaml
+global:
+  imageRegistry: localhost:5000/basira
+  tag: "0.1.0-20261221j"
+  arch: arm64
+  # 外部访问地址（云服务器的安全组和域名备案限制见 4.7）
+  filesOrigin: https://1.95.175.253:9443
+  env:
+    # 每个服务独立的 SCRAM 账号（2026-12-21 切换，infra/kafka-users.yaml）
+    KAFKA_BOOTSTRAP: basira-kafka-kafka-bootstrap.basira-infra:9094
+    REDIS_HOST: basira-redis.basira-infra
+    REDIS_PORT: "6379"
+    MINIO_ENDPOINT: http://basira-s3.basira-infra:8333
+    MINIO_PUBLIC_ENDPOINT: https://1.95.175.253:9443
+    CLAMD_HOST: basira-clamav.basira-infra
+    ES_URI: http://basira-es.basira-infra:9200
+    NEO4J_URI: http://basira-neo4j.basira-infra:7474
+
+kafka:
+  sasl:
+    enabled: true
+
+# 评审 Z18（阶段 1 第 1-13 项，2026-12-26）：审计发送方签名先用 warn，2026-12-27 确认 iam、biz、网关的签名均通过后改 enforce；
+# 网络策略默认拒绝入站
+auditSigning:
+  enabled: true
+  mode: enforce
+networkPolicy:
+  enabled: true
+
+units:
+  gateway:
+    replicas: 1
+    tag: "0.1.0-20261231gw1"
+    env:
+      BASIRA_GATEWAY_FRONTENDORIGINS_0: https://1.95.175.253
+      BASIRA_GATEWAY_FRONTENDORIGINS_1: https://1.95.175.253:8443
+      # Traefik（k3s 自带的入口）所在的 Pod 网段
+      BASIRA_GATEWAY_TRUSTEDPROXIES_0: 10.42.0.0/16
+  iam:
+    replicas: 1
+    tag: "0.1.0-20261227p"
+    env:
+      # 三员登录失败按“账号 + 来源 IP”计数（依赖 Traefik externalTrafficPolicy: Local 传入真实客户端地址，2026-12-25 已核对）
+      IAM_PLATFORM_LOCKOUT_PER_SOURCE: "true"
+  biz-api: { replicas: 1, tag: "0.1.0-20261231fp1" }
+  biz-worker: { replicas: 1, tag: "0.1.0-20261231fp1" }
+  biz-worker-track: { replicas: 1, tag: "0.1.0-20261231fp1" }
+  source-api:
+    replicas: 1
+    tag: "0.1.0-20261230a"
+    env:
+      SOURCE_COLLECTOR_ENABLED: "false"
+      # 态势地图：底图和字形由信源服务代理。CARTO 深色底图（与演示系统相同）自 2026 年起需要 API Key，
+      # 密钥在 Secret basira-source-carto（手工创建，经用户同意沿用演示系统的 Key），由信源服务填入 {key}，浏览器看不到；
+      # 本机连不通 a~d 子域名，用不带子域名的地址。没有密钥时不提供底图（不会显示带水印的瓦片）。
+      SITUATION_FEED_URL: http://basira-situation-feed:8000
+      SITUATION_TILE_URL: "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key={key}"
+      SOURCE_SITUATION_TILEMAXZOOM: "18"
+      SITUATION_GLYPH_URL: "https://tiles.basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf"
+      SITUATION_ATTRIBUTION: "© OpenStreetMap contributors © CARTO"
+    secretEnv:
+      SITUATION_FEED_ADMIN_KEY: { name: basira-situation-feed, key: ADMIN_KEY }
+      SITUATION_TILE_KEY: { name: basira-source-carto, key: CARTO_KEY, optional: true }
+  source-collector: { replicas: 1, tag: "0.1.0-20261230a" }
+  model-engine: { replicas: 1, tag: "0.1.0-20261230g" }
+  data-api: { replicas: 1, tag: "0.1.0-20261230e" }
+  data-projector: { replicas: 1, tag: "0.1.0-20261230e" }
+  audit: { replicas: 1, tag: "0.1.0-20261227q" }
+  ntf:
+    replicas: 1
+    tag: "0.1.0-20261230a"
+    secretEnv:
+      # Alertmanager 调用运维告警接口的共享令牌（infra/monitoring-setup.sh 生成）
+      NTF_OPS_ALERT_TOKEN: { name: ops-alert-token, key: token, optional: true }
+
+# 内网向量模型：CPU 运行 Qwen3-Embedding-0.6B（2026-12-22）。NPU 被本机其他业务占用，不使用
+embedding:
+  enabled: true
+
+# 态势聚合服务（2026-12-24）：镜像从 ghcr.io 复制到本机仓库（DaoCloud 镜像站不收录它）
+situation:
+  enabled: true
+  image: localhost:5000/basira/ext-shadowbroker-backend:0.9.83
+  # 2026-12-27：内存约 2.86Gi，3Gi 上限下 12-26 曾 OOMKilled 一次（接入态势全球航迹、每分钟取全量后约 20 分钟）；本机内存充足，放宽到 6Gi
+  resources: { requests: { cpu: 500m, memory: 2Gi }, limits: { cpu: "2", memory: 6Gi } }
+  # OpenSky 账号放在密钥 basira-situation-opensky（手工创建，不由 helm 管理）
+  secretEnv:
+    OPENSKY_CLIENT_ID: { name: basira-situation-opensky, key: OPENSKY_CLIENT_ID, optional: true }
+    OPENSKY_CLIENT_SECRET: { name: basira-situation-opensky, key: OPENSKY_CLIENT_SECRET, optional: true }
+    # 船舶：aisstream.io 实时 AIS（2026-12-25，用户同意沿用演示系统的密钥），密钥 basira-situation-ais（手工创建）
+    AIS_API_KEY: { name: basira-situation-ais, key: AIS_API_KEY, optional: true }
+
+# 音频适配服务（2026-12-22）：降噪与转写在 1.95.38.216（只能从本机访问，它访问不到本机，所以不用回调）
+audio:
+  enabled: true
+  tag: "0.1.0-20261226c"
+  denoise: { url: http://1.95.38.216:8090 }
+  asr: { url: http://1.95.38.216:33721 }
+  # 本机的 OCR 容器：Pod 访问不到本机公网地址（不支持回环），用内网地址
+  ocr: { url: http://172.19.0.233:8090 }
+
+web:
+  workbench: { image: basira-web-workbench, replicas: 1, tag: "0.1.0-20261231sm1" }
+  admin: { image: basira-web-admin, replicas: 1, tag: "0.1.0-20261229s" }
+
+# 只能用 IP 访问（域名会被云平台的备案检查拦截，见 4.7），证书用 Traefik 自带的自签名证书
+ingress:
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+  apps:
+    workbench: { enabled: true, host: "" }
+    # 管理台单独一个来源：宿主机 8443（infra/traefik-ports.yaml 中的 admin 入口）
+    admin: { enabled: true, host: "", annotations: { traefik.ingress.kubernetes.io/router.entrypoints: admin } }

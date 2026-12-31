@@ -1,0 +1,24 @@
+# k3s 自带 Traefik 的额外入口（只能用 IP 访问的环境：每个来源一个端口，见《部署与运维设计》4.7）
+#   admin → 宿主机 8443（管理台），files → 宿主机 9443（对象存储直传、下载）
+# 容器内端口避开 Traefik 已占用的 8000/8443/8080/9100。证书由 Ingress 注解 router.tls 启用（Traefik 自签名证书）。
+# externalTrafficPolicy: Local：经 k3s 自带负载均衡转发时保留客户端地址，Traefik 写入 X-Forwarded-For，
+# 网关（trusted-proxies 为 Pod 网段）据此得到真实客户端 IP，用于审计和三员按来源计数（评审整改 2026-12-25）。
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata: { name: traefik, namespace: kube-system }
+spec:
+  valuesContent: |-
+    ports:
+      admin:
+        port: 9444
+        exposedPort: 8443
+        expose: { default: true }
+        protocol: TCP
+      files:
+        port: 9445
+        exposedPort: 9443
+        expose: { default: true }
+        protocol: TCP
+    service:
+      spec:
+        externalTrafficPolicy: Local

@@ -1,0 +1,10 @@
+# 审计服务的权限点（《审计服务详细设计》第 8 章）。系统管理员没有任何审计查看权限。
+permissions:
+  - {code: "audit.log:read-platform", name: 查看全部审计记录（不含本人）, scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_AUDITOR]}
+  - {code: "audit.log:read-auditor",  name: 查看安全审计员的操作记录,     scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_ADMIN]}
+  - {code: "audit.log:read-org",      name: 查看本组织的审计记录,         scope: ORG,      org_grantable: false, sensitive: false, preset: [ORG_ADMIN]}
+  - {code: "audit.log:export",        name: 导出审计记录,                 scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_AUDITOR]}
+  - {code: "audit.log:export-org",    name: 导出本组织的审计记录,         scope: ORG,      org_grantable: false, sensitive: true,  preset: []}
+  - {code: "audit.alert:handle",      name: 处理安全告警,                 scope: PLATFORM, org_grantable: false, sensitive: false, preset: [SEC_ADMIN, SEC_AUDITOR]}
+  - {code: "audit.alert-rule:manage", name: 调整安全告警规则,             scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_ADMIN]}
+  - {code: "audit.archive:manage",    name: 查看归档、恢复归档记录,       scope: PLATFORM, org_grantable: false, sensitive: true,  preset: [SEC_AUDITOR]}

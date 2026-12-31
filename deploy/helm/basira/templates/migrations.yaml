@@ -1,0 +1,71 @@
+{{- /*
+数据库迁移 Job（部署与运维设计 3.4、7.x）：helm install / upgrade 之前执行（pre-install、pre-upgrade 钩子），
+每个有数据库的服务一个，使用该服务的镜像、Secret 和环境变量，入口为只做迁移的 MigrateMain。
+任何一个失败，升级中止，旧版本继续运行。服务启动时不再迁移（SPRING_FLYWAY_ENABLED=false），只校验版本。
+*/ -}}
+{{- if .Values.migrations.enabled }}
+{{- range $i, $unitName := .Values.migrations.units }}
+{{- $u := index $.Values.units $unitName }}
+{{- $ctx := dict "root" $ "unit" $u "name" (printf "basira-migrate-%s" $unitName) }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: basira-migrate-{{ $unitName }}
+  labels: {{- include "basira.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    # 保留最近一次的 Job 以便查看日志；下次发布前删除
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: {{ $.Values.migrations.timeoutSeconds | default 900 }}
+  template:
+    metadata:
+      labels: {{- include "basira.labels" $ctx | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- with $.Values.global.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "basira.nodeSelector" $ctx | nindent 6 }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: {{ include "basira.image" (dict "root" $ "image" $u.image "tag" $u.tag) }}
+          imagePullPolicy: IfNotPresent
+          command: ["java", "-XX:MaxRAMPercentage=75", "-Dfile.encoding=UTF-8", "-cp", "@/app/jib-classpath-file",
+                    "com.basira.sdk.starter.migrate.MigrateMain"]
+          env:
+            {{- range $k, $v := $.Values.global.uris }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+            {{- range $k, $v := $.Values.global.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+            {{- range $k, $v := $u.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          {{- with $u.secret }}
+          envFrom:
+            - secretRef: { name: {{ . }} }
+          {{- end }}
+          resources: { requests: { cpu: 200m, memory: 512Mi }, limits: { cpu: "1", memory: 1Gi } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }
+{{- end }}
+{{- end }}

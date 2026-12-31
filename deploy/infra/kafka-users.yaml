@@ -1,0 +1,152 @@
+# Kafka 账号（Strimzi KafkaUser，SCRAM-SHA-512）：每个服务一个，按最小权限授权（部署与运维设计 6.x，2026-12-17；评审 Z18 收紧，2026-12-26）。
+# - 读：只读本服务订阅的主题（各服务 KafkaIntakeConfig；SDK 的权限缓存监听 iam.events）和它们的死信主题（死信收集器），
+#   本服务前缀的消费组（basira-<服务>…）。新增订阅时必须在这里加上读权限，否则消费者启动后报授权错误；
+# - 写：本服务发布的主题、audit.events（审计；冒用其他服务由审计签名拦截）、所订阅主题的死信主题（<主题>-dlt）。
+# 密码由 User Operator 生成在 basira-infra 的同名 Secret 中，copy-kafka-users.sh 复制到 basira-app（kafka-<账号>）。
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata: { name: basira-gateway, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec:
+  authentication: { type: scram-sha-512 }
+  authorization:
+    type: simple
+    acls:
+      - { resource: { type: topic, name: iam.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: group, name: basira-gateway, patternType: prefix }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: audit.events, patternType: literal }, operations: [Write, Describe] }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata: { name: basira-iam, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec:
+  authentication: { type: scram-sha-512 }
+  authorization:
+    type: simple
+    acls:
+      - { resource: { type: topic, name: iam.events, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: group, name: basira-iam, patternType: prefix }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: audit.events, patternType: literal }, operations: [Write, Describe] }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata: { name: basira-biz, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec:
+  authentication: { type: scram-sha-512 }
+  authorization:
+    type: simple
+    acls:
+      - { resource: { type: topic, name: data.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: biz.events, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: iam.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: source.track.batch, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: data.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: biz.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: iam.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: source.track.batch-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: group, name: basira-biz, patternType: prefix }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: audit.events, patternType: literal }, operations: [Write, Describe] }
+      - { resource: { type: topic, name: task.events, patternType: literal }, operations: [Write, Describe] }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata: { name: basira-data, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec:
+  authentication: { type: scram-sha-512 }
+  authorization:
+    type: simple
+    acls:
+      - { resource: { type: topic, name: source.track.batch, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: biz.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: iam.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: task.events, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: source.track.batch-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: biz.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: iam.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: task.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: group, name: basira-data, patternType: prefix }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: data.events, patternType: literal }, operations: [Write, Describe] }
+      - { resource: { type: topic, name: audit.events, patternType: literal }, operations: [Write, Describe] }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata: { name: basira-source, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec:
+  authentication: { type: scram-sha-512 }
+  authorization:
+    type: simple
+    acls:
+      - { resource: { type: topic, name: iam.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: group, name: basira-source, patternType: prefix }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: source.events, patternType: literal }, operations: [Write, Describe] }
+      - { resource: { type: topic, name: source.track.batch, patternType: literal }, operations: [Write, Describe] }
+      - { resource: { type: topic, name: audit.events, patternType: literal }, operations: [Write, Describe] }
+      - { resource: { type: topic, name: task.events, patternType: literal }, operations: [Write, Describe] }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata: { name: basira-model, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec:
+  authentication: { type: scram-sha-512 }
+  authorization:
+    type: simple
+    acls:
+      - { resource: { type: topic, name: data.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: biz.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: iam.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: data.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: biz.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: group, name: basira-model, patternType: prefix }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: model.events, patternType: literal }, operations: [Write, Describe] }
+      - { resource: { type: topic, name: audit.events, patternType: literal }, operations: [Write, Describe] }
+      - { resource: { type: topic, name: task.events, patternType: literal }, operations: [Write, Describe] }
+      - { resource: { type: topic, name: me.work., patternType: prefix }, operations: [Write, Describe] }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata: { name: basira-worker, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec:
+  authentication: { type: scram-sha-512 }
+  authorization:
+    type: simple
+    acls:
+      - { resource: { type: topic, name: me.work., patternType: prefix }, operations: [Read, Describe] }
+      - { resource: { type: group, name: basira-worker, patternType: prefix }, operations: [Read, Describe] }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata: { name: basira-ntf, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec:
+  authentication: { type: scram-sha-512 }
+  authorization:
+    type: simple
+    acls:
+      - { resource: { type: topic, name: biz.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: iam.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: source.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: data.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: model.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: audit.alerts, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: task.events, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: biz.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: iam.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: source.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: data.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: model.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: audit.alerts-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: task.events-dlt, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: group, name: basira-ntf, patternType: prefix }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: audit.events, patternType: literal }, operations: [Write, Describe] }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata: { name: basira-audit, namespace: basira-infra, labels: { strimzi.io/cluster: basira-kafka } }
+spec:
+  authentication: { type: scram-sha-512 }
+  authorization:
+    type: simple
+    acls:
+      - { resource: { type: topic, name: audit.events, patternType: literal }, operations: [Read, Write, Describe] }
+      - { resource: { type: topic, name: iam.events, patternType: literal }, operations: [Read, Describe] }
+      - { resource: { type: group, name: basira-audit, patternType: prefix }, operations: [Read, Describe] }
+      - { resource: { type: topic, name: audit.alerts, patternType: literal }, operations: [Write, Describe] }

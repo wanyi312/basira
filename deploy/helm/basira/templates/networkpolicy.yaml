@@ -1,0 +1,77 @@
+{{- /* 网络策略（评审 Z18，部署与运维设计 2.1）：本命名空间默认拒绝入站，按服务逐条放行。
+       态势聚合、音频适配、向量服务各自的策略在 situation.yaml、audio.yaml、embedding.yaml 中（只放行指定的调用方）。
+       节点到 Pod 的流量（kubelet 健康检查）不受网络策略限制。 */ -}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+{{- $rel := .Release.Name }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: basira-default-deny-ingress
+  labels: {{- include "basira.labels" (dict "root" $ "name" "basira-default-deny-ingress") | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+# 入口：只有入口控制器能访问网关和两个前端
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: basira-edge
+  labels: {{- include "basira.labels" (dict "root" $ "name" "basira-edge") | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [basira-gateway, basira-web-workbench, basira-web-admin] }
+      - { key: app.kubernetes.io/instance, operator: In, values: [{{ $rel }}] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $np.ingressNamespace }} } }
+---
+# 监控：抓取各服务的指标
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: basira-monitoring
+  labels: {{- include "basira.labels" (dict "root" $ "name" "basira-monitoring") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/part-of: basira, app.kubernetes.io/instance: {{ $rel }} }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $np.monitoring.namespace }} } }
+          podSelector: { matchLabels: {{ toJson $np.monitoring.podLabels }} }
+{{- range $target, $callers := $np.callers }}
+{{- $u := index $.Values.units $target }}
+{{- if $u }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: basira-{{ $target }}-callers
+  labels: {{- include "basira.labels" (dict "root" $ "name" (printf "basira-%s-callers" $target)) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: basira-{{ $target }}, app.kubernetes.io/instance: {{ $rel }} }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [{{- range $i, $c := $callers }}{{ if $i }}, {{ end }}basira-{{ $c }}{{- end }}]
+              - { key: app.kubernetes.io/instance, operator: In, values: [{{ $rel }}] }
+        {{- if eq $target "ntf" }}
+        # 运维告警（Alertmanager 推送到 /internal/ops-alerts）
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $np.alerting.namespace }} } }
+          podSelector: { matchLabels: {{ toJson $np.alerting.podLabels }} }
+        {{- end }}
+      ports:
+        - { port: {{ $u.port }} }
+{{- end }}
+{{- end }}
+{{- end }}

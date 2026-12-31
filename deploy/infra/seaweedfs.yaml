@@ -1,0 +1,99 @@
+# 对象存储：SeaweedFS（S3 兼容），2026-12-16 代替 MinIO（MinIO 已停止发布官方镜像，见部署与运维设计 4.7）。
+# 单节点验证环境：一个 Pod 内运行 master、volume、filer 和 S3 网关（weed server）。正式环境拆成多副本的 master / volume / filer。
+# 账号在 Secret s3-auth（gen-secrets.sh 生成）：每个服务一个账号，只能访问自己的桶。
+#
+# 服务连接：MINIO_ENDPOINT=http://basira-s3.basira-infra:8333
+#   数据/知识服务：MINIO_ACCESS_KEY / MINIO_SECRET_KEY ← s3-auth 的 DATA_ACCESS_KEY / DATA_SECRET_KEY（桶 basira-raw）
+#   审计服务：    ← AUDIT_ACCESS_KEY / AUDIT_SECRET_KEY（桶 basira-audit-export、basira-audit-anchor、basira-audit-archive）
+#   归档桶 basira-audit-archive 需要开启对象锁定：用 S3 CreateBucket 并带 x-amz-bucket-object-lock-enabled: true 创建（infra/s3-archive-bucket.sh）
+#   MINIO_PUBLIC_ENDPOINT：浏览器直传、直接下载用的地址（文件域名经 Ingress 指向 8333），应用部署时配置
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: basira-s3, namespace: basira-infra }
+spec:
+  serviceName: basira-s3
+  replicas: 1
+  selector: { matchLabels: { app: basira-s3 } }
+  template:
+    metadata: { labels: { app: basira-s3 } }
+    spec:
+      containers:
+        - name: weed
+          image: docker.io/chrislusf/seaweedfs:3.97
+          env:
+            - name: POD_IP
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+          command: ["weed"]
+          args:
+            - server
+            - -dir=/data
+            - -ip=$(POD_IP)
+            - -ip.bind=0.0.0.0
+            - -master.volumeSizeLimitMB=1024
+            - -master.defaultReplication=000
+            - -volume.max=0
+            - -filer
+            - -s3
+            - -s3.port=8333
+            - -s3.config=/etc/seaweedfs/s3.json
+          ports:
+            - { containerPort: 9333, name: master }
+            - { containerPort: 8888, name: filer }
+            - { containerPort: 8333, name: s3 }
+            # weed shell 等客户端经 gRPC（端口 + 10000）连接 master 和 filer
+            - { containerPort: 19333, name: master-grpc }
+            - { containerPort: 18888, name: filer-grpc }
+          readinessProbe:
+            tcpSocket: { port: s3 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { cpu: "4", memory: 4Gi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: config, mountPath: /etc/seaweedfs, readOnly: true }
+      volumes:
+        - name: config
+          secret: { secretName: s3-auth, items: [{ key: s3.json, path: s3.json }] }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 500Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: basira-s3, namespace: basira-infra }
+spec:
+  selector: { app: basira-s3 }
+  ports:
+    - { port: 8333, targetPort: s3, name: s3 }
+    - { port: 9333, targetPort: master, name: master }
+    - { port: 8888, targetPort: filer, name: filer }
+    - { port: 19333, targetPort: master-grpc, name: master-grpc }
+    - { port: 18888, targetPort: filer-grpc, name: filer-grpc }
+---
+# 建桶（重复执行安全：桶已存在时跳过）
+apiVersion: batch/v1
+kind: Job
+metadata: { name: basira-s3-buckets, namespace: basira-infra }
+spec:
+  backoffLimit: 20
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: init
+          image: docker.io/chrislusf/seaweedfs:3.97
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              # 等 S3 网关就绪（Job 可能先于对象存储启动）
+              until echo "cluster.check" | timeout 20 weed shell -master=basira-s3:9333 -filer=basira-s3:8888 >/dev/null 2>&1; do sleep 5; done
+              existing=$(echo "s3.bucket.list" | weed shell -master=basira-s3:9333 -filer=basira-s3:8888 2>/dev/null)
+              for b in basira-raw basira-audit-export basira-audit-anchor basira-backup; do
+                if echo "$existing" | grep -qw "$b"; then echo "exists $b"; continue; fi
+                echo "s3.bucket.create -name $b" | weed shell -master=basira-s3:9333 -filer=basira-s3:8888
+                echo "created $b"
+              done
+              echo "s3.bucket.list" | weed shell -master=basira-s3:9333 -filer=basira-s3:8888

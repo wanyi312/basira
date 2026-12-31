@@ -1,0 +1,63 @@
+server:
+  port: 8081
+  # 来源 IP 取网关写入的 X-Forwarded-For（网关会覆盖客户端自带的值）：三员按来源计数登录失败依赖它
+  forward-headers-strategy: native
+
+spring:
+  application:
+    name: basira-iam
+  datasource:
+    url: ${IAM_DB_URL:jdbc:postgresql://localhost:5432/basira_iam}
+    username: ${IAM_DB_USER:basira_iam}
+    password: ${IAM_DB_PASSWORD:}
+  flyway:
+    enabled: true
+  # 注销、吊销会话时写 Redis 黑名单 iam:revoked-sid:<sid>，网关和其他服务据此拒绝令牌
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  # 账号权限服务经 outbox 发布 iam.events 和审计事件（与其他服务相同）
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      acks: all
+
+basira:
+  service-name: basira-iam
+  iam:
+    issuer: basira-iam
+  security:
+    public-paths:
+      - /auth/login
+      - /auth/mfa/verify
+      - /auth/mfa/enroll
+      - /auth/mfa/enroll/confirm
+      - /auth/password/change-by-ticket
+      - /auth/refresh
+      - /.well-known/jwks.json
+      - /internal/service-token
+      - /actuator/health/**
+      - /actuator/prometheus
+    idempotency-exempt-paths:
+      - /auth/**
+      - /internal/**
+
+iam:
+  # 签名私钥（JWK JSON 文件），生产环境必须配置；开发环境可开启 dev-generate-key 自动生成（重启后旧令牌全部失效）
+  signing-key-file: ${IAM_SIGNING_KEY_FILE:}
+  dev-generate-key: false
+  # 字段加密密钥（Base64 的 32 字节），格式 "编号:密钥"，第一个为当前密钥
+  field-keys: ${IAM_FIELD_KEYS:}
+
+# 指标（评审 Z58）：/actuator/prometheus 只在集群内由 Prometheus 抓取，网关不转发 /actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

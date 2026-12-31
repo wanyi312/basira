@@ -1,0 +1,3 @@
+# 两种架构（linux/amd64、linux/arm64）都有官方 wheel
+sherpa-onnx==2.0.4
+numpy==1.26.4
